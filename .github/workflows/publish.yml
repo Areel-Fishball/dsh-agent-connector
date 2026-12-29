@@ -1,0 +1,66 @@
+# Publishes dsh-agent-connector from a version tag with npm trusted publishing (OIDC): no npm token exists.
+# Setup and release steps: docs/releasing.md. npm's trusted publisher names this file and the environment
+# npm-publish; both must match exactly.
+name: Publish to npm
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+env:
+  # Trusted publishing needs npm >= 11.5.1; the packer reads npm 11's `npm pack --json`.
+  NPM_VERSION: '11'
+  PNPM_VERSION: '10'
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false # never use caching in release builds
+      - run: npm install -g "npm@${NPM_VERSION}" "pnpm@${PNPM_VERSION}"
+      - name: The tag names the package's version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./packages/dsh-connector/package.json").version')"
+      - name: Pack and verify
+        run: |
+          node scripts/pack.mjs --out "$RUNNER_TEMP/release"
+          node scripts/pack.mjs --check --out "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/release/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    # Required reviewers on this environment make each release wait for one approval.
+    environment: npm-publish
+    permissions:
+      id-token: write # npm trusted publishing (OIDC); also signs the provenance statement
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          # No registry-url: it writes an .npmrc for a token, and this job has none.
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm install -g "npm@${NPM_VERSION}"
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-tarball
+          path: ${{ runner.temp }}/tarball
+      - run: npm publish "$(ls "$RUNNER_TEMP"/tarball/*.tgz)" --access public

@@ -1,0 +1,14 @@
+# The connector's row, in a group of its own. Another bundle (dsh-fishball-bundle) may insert the same row: two rows of
+# one id load once, but DSH then refuses every settings write of that row (new tokens too), because it compares the first
+# row with what the profile's own patch set on the last. So each bundle first empties the group an earlier one inserted.
+# Keep this block the same in both. Alone, the first item finds nothing and DSH ignores it.
+- id: dsh-connector-group
+  config: []
+- insert:
+    - id: dsh-connector-group
+      name: cordis:group
+      group: true
+      config:
+        - id: dsh-connector
+          name: 'dsh-agent-connector'
+          config: {}

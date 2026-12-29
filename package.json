@@ -1,0 +1,26 @@
+{
+  "name": "dsh-agent-connector-repository",
+  "private": true,
+  "description": "The repository of dsh-agent-connector, the plugin that exposes a DeepSeek Harness (DSH) over MCP.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "test-support"
+  ],
+  "engines": {
+    "node": ">=22.14",
+    "dsh": ">=0.3.0-rc.2 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0"
+  },
+  "scripts": {
+    "test": "node scripts/test.mjs dsh-agent-connector",
+    "test:all": "node scripts/test.mjs --all",
+    "pack": "node scripts/pack.mjs",
+    "pack:check": "node scripts/pack.mjs --check"
+  },
+  "version": "1.5.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arrosam/dsh-agent-connector.git"
+  }
+}

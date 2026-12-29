@@ -1,0 +1,43 @@
+# DSH agent connector
+
+English · [中文](README.zh-CN.md)
+
+A plugin for DeepSeek Harness (DSH) that exposes it over [MCP](https://modelcontextprotocol.io), with OAuth and one token
+per agent, so that other agents and your phone can manage its sessions.
+
+```bash
+dsh plugin --profile web add dsh-agent-connector
+```
+
+**[Read the guide](<packages/dsh-connector/README.md>)**: connect an agent, pair a phone, settings, security and
+troubleshooting.
+
+Any standard MCP client can use the connector. [Fishball](https://github.com/Arrosam/DSH-Fishball) is one of them; its
+bundle `dsh-fishball-bundle` already installs the connector, so do not add it twice.
+
+## In this repository
+
+| Folder | npm name | What it is |
+| --- | --- | --- |
+| [`packages/dsh-connector`](<packages/dsh-connector/README.md>) | `dsh-agent-connector` | The plugin. The only package that is published. |
+| [`packages/dsh-connector-test-helpers`](<packages/dsh-connector-test-helpers/README.md>) | `dsh-connector-test-helpers` | Shared test tools. Private. |
+| [`test-support`](<test-support/README.md>) | `dsh-test-support` | Neutral test tools. Private. |
+
+The contracts are in [`mcp-schema`](<packages/dsh-connector/mcp-schema/README.md>) (the MCP surface) and
+[`host-services`](<packages/dsh-connector/host-services/README.md>) (services for other plugins of the same DSH).
+
+## Developing
+
+```bash
+npm ci --ignore-scripts --legacy-peer-deps
+npm test
+npm run pack
+```
+
+[Testing](<docs/testing/README.md>) says how to give the tests a DSH; [Releasing](<docs/releasing.md>) covers a release.
+`npm run pack` writes the tarball, its checksum and the install documents to `.runtime/release/<version>/`;
+`npm run pack:check` checks them again, offline.
+
+## Licence
+
+[MIT](LICENSE)
