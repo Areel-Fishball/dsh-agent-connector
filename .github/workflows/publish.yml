@@ -1,18 +1,26 @@
-# Publishes dsh-agent-connector from a version tag with npm trusted publishing (OIDC): no npm token exists.
+# A push to main publishes dsh-agent-connector when its version is not on npm yet, with npm trusted publishing (OIDC): no npm token exists.
+# When npm has the version, the run is green if only text has changed since, and red if code has: that needs a new version.
+# On staging, on pull requests to main and by hand on any other branch, the same checks and the same pack run, and nothing is published.
 # Setup and release steps: docs/releasing.md. npm's trusted publisher names this file and the environment
 # npm-publish; both must match exactly.
-name: Publish to npm
+name: npm package
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main, staging]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: npm-publish
-  cancel-in-progress: false
+  group: npm-publish-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash # with pipefail
 
 env:
   # Trusted publishing needs npm >= 11.5.1; the packer reads npm 11's `npm pack --json`.
@@ -20,8 +28,33 @@ env:
   PNPM_VERSION: '10'
 
 jobs:
-  pack:
+  check:
+    name: Is this version on npm?
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.state.outputs.version }}
+      publish: ${{ steps.state.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test scripts/publish.test.mjs
+      - name: All manifests carry one version, and npm has none that is newer
+        id: state
+        run: node scripts/publish.mjs state 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  pack:
+    name: Pack
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -33,26 +66,37 @@ jobs:
           node-version: '24'
           package-manager-cache: false # never use caching in release builds
       - run: npm install -g "npm@${NPM_VERSION}" "pnpm@${PNPM_VERSION}"
-      - name: The tag names the package's version
-        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./packages/dsh-connector/package.json").version')"
       - name: Pack and verify
         run: |
           node scripts/pack.mjs --out "$RUNNER_TEMP/release"
           node scripts/pack.mjs --check --out "$RUNNER_TEMP/release"
+          (cd "$RUNNER_TEMP/release" && sha256sum -- *.tgz) | sed 's/^/    /' | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: npm-tarball
           path: ${{ runner.temp }}/release/*.tgz
           if-no-files-found: error
+          retention-days: 30
+      - name: A version that is on npm still has the same code, or it has to be raised
+        if: github.ref != 'refs/heads/main' || needs.check.outputs.publish != 'true'
+        # On staging this is a note: the version may be raised last. On main such a change would reach nobody.
+        continue-on-error: ${{ github.ref != 'refs/heads/main' && github.event_name != 'pull_request' }}
+        run: node scripts/publish.mjs compare "$RUNNER_TEMP"/release/*.tgz 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
   publish:
-    needs: pack
+    name: Publish to npm
+    needs: [check, pack]
+    if: github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    # Required reviewers on this environment make each release wait for one approval.
+    timeout-minutes: 30
     environment: npm-publish
     permissions:
+      contents: read
       id-token: write # npm trusted publishing (OIDC); also signs the provenance statement
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           # No registry-url: it writes an .npmrc for a token, and this job has none.
@@ -63,4 +107,24 @@ jobs:
         with:
           name: npm-tarball
           path: ${{ runner.temp }}/tarball
-      - run: npm publish "$(ls "$RUNNER_TEMP"/tarball/*.tgz)" --access public
+      - run: node scripts/publish.mjs publish "$RUNNER_TEMP"/tarball/*.tgz
+
+  tag:
+    name: Tag the published commit
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the tag; no other job can write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.check.outputs.version }}
+        run: |
+          at="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" | cut -f1)"
+          if [ -z "$at" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"
+          elif [ "$at" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG is on $at already, but $GITHUB_SHA is what was published"
+            exit 1
+          fi
