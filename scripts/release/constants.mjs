@@ -51,7 +51,7 @@ export const JUNK = Object.freeze({
 export const MANIFEST = Object.freeze({
   versionSegment: /^[0-9][0-9A-Za-z.+-]*$/,
   engines: Object.freeze({ node: '>=22.14', dsh: '>=0.3.0-rc.2 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0' }),
-  repository: Object.freeze({ type: 'git', url: 'git+https://github.com/Arrosam/dsh-agent-connector.git' }),
+  repository: Object.freeze({ type: 'git', url: 'git+https://github.com/Areel-Fishball/dsh-agent-connector.git' }),
   license: 'MIT',
   bundled: 'bundleDependencies',
   peersOnly: Object.freeze({ zod: '*' }),

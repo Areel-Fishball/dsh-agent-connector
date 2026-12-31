@@ -8,7 +8,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Arrosam/dsh-agent-connector.git",
+    "url": "git+https://github.com/Areel-Fishball/dsh-agent-connector.git",
     "directory": "packages/dsh-connector"
   },
   "publishConfig": {

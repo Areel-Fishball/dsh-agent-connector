@@ -6,7 +6,7 @@ K3 amendment.
 | Service | `apiVersion` | Consumer | Declared in |
 | --- | --- | --- | --- |
 | `dshConnectorHandover` | 1 | the connector's own UI backend (`src/ui/`), for Hand over and Take back | [handover.d.ts](<handover.d.ts>) |
-| `dshConnectorTokens` | 2 | any plugin of this DSH that runs its own MCP client against this connector ([Fishball](https://github.com/Arrosam/DSH-Fishball)'s instance row does) | [tokens.d.ts](<tokens.d.ts>) |
+| `dshConnectorTokens` | 2 | any plugin of this DSH that runs its own MCP client against this connector ([Fishball](https://github.com/Areel-Fishball/dsh-fishball)'s instance row does) | [tokens.d.ts](<tokens.d.ts>) |
 
 - Each is a Cordis service of the same process, provided by the connector's row. A consumer looks it up at
   runtime (`ctx.get`); a trailing `?` in `inject` is not optional injection in Cordis. A consumer checks
@@ -58,4 +58,4 @@ DECIDED (#n) are ones the user kept at the value review; #n is its row in
 
 - `dshConnectorSessions` and `dshConnectorToolOverrides` in 1.4.0.
 - `dshConnectorUi` and `dshConnectorTools`, and the types of the instance's `dshInstanceChild`, in 1.5.0. The sidebar
-  entry and the instance belong to [Fishball](https://github.com/Arrosam/DSH-Fishball), which declares its own types.
+  entry and the instance belong to [Fishball](https://github.com/Areel-Fishball/dsh-fishball), which declares its own types.

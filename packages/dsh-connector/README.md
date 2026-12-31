@@ -9,7 +9,7 @@ with its own OAuth 2.1 sign-in and one token per agent. An agent with a token ca
 - answer their permission requests, questions and plan reviews;
 - hear from them: it gets an event when a session finishes, asks something or is handed to it.
 
-Any standard MCP client can connect: Claude Code, your own script, or [Fishball](https://github.com/Arrosam/DSH-Fishball),
+Any standard MCP client can connect: Claude Code, your own script, or [Fishball](https://github.com/Areel-Fishball/dsh-fishball),
 which is just one of its clients. If you installed Fishball's bundle (`dsh-fishball-bundle`), you already have the connector: do
 not add it again.
 

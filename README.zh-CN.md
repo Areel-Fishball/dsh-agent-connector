@@ -11,7 +11,7 @@ dsh plugin --profile web add dsh-agent-connector
 
 **[使用说明（英文）](<packages/dsh-connector/README.md>)**：连接 agent、配对手机、设置、安全和排查问题。
 
-任何标准的 MCP 客户端都能用它，[Fishball](https://github.com/Arrosam/DSH-Fishball) 只是其中一个。Fishball 的整合包
+任何标准的 MCP 客户端都能用它，[Fishball](https://github.com/Areel-Fishball/dsh-fishball) 只是其中一个。Fishball 的整合包
 `dsh-fishball-bundle` 已经带了这个连接器，不用再装一遍。
 
 ## 仓库里有什么
@@ -35,6 +35,16 @@ npm run pack
 
 [测试说明](<docs/testing/README.md>)讲怎样给测试准备 DSH，[发布说明](<docs/releasing.md>)讲怎样发布新版本，都是英文。
 `npm run pack` 把安装包、校验值和安装说明写到 `.runtime/release/<version>/`，`npm run pack:check` 不联网再核对一遍。
+
+## 鱼丸全家
+
+全部仓库都在 [github.com/Areel-Fishball](https://github.com/Areel-Fishball)。
+
+| 仓库 | 是什么 | 适合谁 |
+| --- | --- | --- |
+| [fishball-desktop](https://github.com/Areel-Fishball/fishball-desktop) | 鱼丸（Fishball）的桌面应用，支持 Windows、Linux 和 Mac | 想用鱼丸，还没有装 DSH |
+| [dsh-fishball](https://github.com/Areel-Fishball/dsh-fishball) | 鱼丸的 DeepSeek Harness (DSH) 插件 | 已经在用 DSH |
+| [dsh-agent-connector](https://github.com/Areel-Fishball/dsh-agent-connector) | DSH 插件，让别的 agent 和你的手机通过 MCP 管理 DSH 的会话 | 想从外面操控一台 DSH，用不用鱼丸都行 |
 
 ## 许可证
 

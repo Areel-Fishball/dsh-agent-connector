@@ -2,7 +2,7 @@
 
 The contract of the connector's MCP surface and of its internal module interfaces. Requirement ids (`R-…`), case ids
 and design sections (§) refer to the version 3 requirements and design, kept in
-[Fishball's repository](https://github.com/Arrosam/DSH-Fishball), where the connector was first developed. K1 is this
+[Fishball's repository](https://github.com/Areel-Fishball/dsh-fishball), where the connector was first developed. K1 is this
 module and K3 is [`host-services`](<../host-services/README.md>). The amendments below are in the order they were
 made; the newest is [the 1.5.0 one](#connector-only-amendment-150).
 

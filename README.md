@@ -12,7 +12,7 @@ dsh plugin --profile web add dsh-agent-connector
 **[Read the guide](<packages/dsh-connector/README.md>)**: connect an agent, pair a phone, settings, security and
 troubleshooting.
 
-Any standard MCP client can use the connector. [Fishball](https://github.com/Arrosam/DSH-Fishball) is one of them; its
+Any standard MCP client can use the connector. [Fishball](https://github.com/Areel-Fishball/dsh-fishball) is one of them; its
 bundle `dsh-fishball-bundle` already installs the connector, so do not add it twice.
 
 ## In this repository
@@ -37,6 +37,16 @@ npm run pack
 [Testing](<docs/testing/README.md>) says how to give the tests a DSH; [Releasing](<docs/releasing.md>) covers a release.
 `npm run pack` writes the tarball, its checksum and the install documents to `.runtime/release/<version>/`;
 `npm run pack:check` checks them again, offline.
+
+## The Fishball family
+
+Everything is at [github.com/Areel-Fishball](https://github.com/Areel-Fishball).
+
+| Repository | What it is | Who needs it |
+| --- | --- | --- |
+| [fishball-desktop](https://github.com/Areel-Fishball/fishball-desktop) | Fishball as an app for Windows, Linux and Mac | You want Fishball and have no DSH |
+| [dsh-fishball](https://github.com/Areel-Fishball/dsh-fishball) | Fishball as a plugin for DeepSeek Harness (DSH) | You already work in DSH |
+| [dsh-agent-connector](https://github.com/Areel-Fishball/dsh-agent-connector) | A DSH plugin that lets other agents and your phone manage its sessions over MCP | You want to drive a DSH from outside, with or without Fishball |
 
 ## Licence
 
