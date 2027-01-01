@@ -14,6 +14,8 @@ const refusing = (run, text) => run.catch((error) => { throw error instanceof Wo
 
 /** DSH's own rule that lets a session in a linked worktree commit: the repository's Git directory lies outside the worktree. Without it a commit asks for approval. */
 export async function grantGitDirectory(ctx, logger) {
+  // Without it no session is ever moved into one.
+  if (ctx.get(OPTIONAL_SERVICE.workingDirectory) === undefined) return
   try { await ctx.plugin(await import('@deepseek-ai/dsh-sandbox-policy-git')) } catch (error) { logger.warn(WORKTREES.log.noGrant, diagnosticOf(error)) }
 }
 
