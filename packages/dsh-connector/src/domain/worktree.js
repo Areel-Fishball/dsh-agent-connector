@@ -7,17 +7,17 @@
  * repository's main checkout (the pool DSH's own worktrees use), its work is on the branch `fishball/<name>`, and the branch it
  * goes back to is that branch's upstream, as Git writes it for `git branch --track`.
  *
- * Git runs no program that the repository itself names: no hook, no file monitor, no filter, merge or signing program. Whoever
- * works in a checkout can write its settings, and this runs outside any sandbox. So files of Git LFS stay pointers, and a change
+ * Git runs no program that the repository itself names: no hook, no file monitor, no filter, merge or signing program, no clean-up.
+ * Whoever works in a checkout can write its settings, and this runs outside any sandbox. So files of Git LFS stay pointers, and a change
  * to a file with a filter is never committed or brought back here.
  *
- * No work is lost: what is not committed is committed to the worktree's branch before its folder goes, the folder goes only by
- * Git's own removal without force, and the branch only once all of it is in the branch it came from. Files that Git ignores go
- * with the folder.
+ * No work is lost: what is not committed is committed to the worktree's branch before its folder goes, and the branch goes only
+ * once all of it is in the branch it came from. What Git ignores goes with the folder, also a repository in an ignored folder.
  */
 import { execFile } from 'node:child_process'
 import { lstat, mkdir, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 
 export const WORKTREE = Object.freeze({
   /** What a name may be: one folder and the end of a branch's name. */
@@ -45,6 +45,8 @@ export const WORKTREE = Object.freeze({
   }),
   state: Object.freeze({ merged: 'merged', nothing: 'nothing', kept: 'kept', gone: 'gone' }),
   timeoutMs: 5 * 60_000,
+  /** Another process may be at the same worktree: how often a step is tried again, and after how long. */
+  retry: Object.freeze({ times: 20, afterMs: 250 }),
   outputBytes: 64 * 1024 * 1024,
   messageChars: 300,
   text: Object.freeze({
@@ -61,11 +63,14 @@ const { kept: KEPT, state: STATE } = WORKTREE
 export class WorktreeError extends Error {}
 
 const HEADS = 'refs/heads/'
-const FIXED = Object.freeze(['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'commit.gpgSign=false', '-c', 'merge.autoStash=false', '-c', 'merge.verifySignatures=false', '-c', 'submodule.recurse=false'])
-/** A program of the repository's settings, by the key that names it, and what stands in its place: no filter at all, and a merge that fails. */
+const FIXED = Object.freeze(['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'commit.gpgSign=false', '-c', 'merge.autoStash=false', '-c', 'merge.verifySignatures=false', '-c', 'submodule.recurse=false', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'])
+/** A program of the repository's settings, or its own options for a merge, by the key that names it, and what stands in its place. */
+const NAMED = '^(filter|merge|hook|branch)\\.'
 const PROGRAMS = Object.freeze([
-  Object.freeze({ key: /^filter\.(.+)\.(?:clean|smudge|process|required)$/, as: (driver) => [[`filter.${driver}.clean`, ''], [`filter.${driver}.smudge`, ''], [`filter.${driver}.process`, ''], [`filter.${driver}.required`, 'false']] }),
-  Object.freeze({ key: /^merge\.(.+)\.driver$/, as: (driver) => [[`merge.${driver}.driver`, 'false']] }),
+  Object.freeze({ key: /^filter\.(.*)\.(?:clean|smudge|process|required)$/, as: (driver) => [[`filter.${driver}.clean`, ''], [`filter.${driver}.smudge`, ''], [`filter.${driver}.process`, ''], [`filter.${driver}.required`, 'false']] }),
+  Object.freeze({ key: /^merge\.(.*)\.driver$/, as: (driver) => [[`merge.${driver}.driver`, 'false']] }),
+  Object.freeze({ key: /^hook\.(.*)\.(?:command|event)$/, as: (hook) => [[`hook.${hook}.enabled`, 'false']] }),
+  Object.freeze({ key: /^branch\.(.*)\.mergeoptions$/, as: (branch) => [[`branch.${branch}.mergeoptions`, '--quiet']] }),
 ])
 
 /** Git in `cwd`: `{code, out, reason}`; it rejects only when Git could not run or did not end. */
@@ -87,10 +92,14 @@ function execute(cwd, args, environment, input = '') {
   })
 }
 
-/** Git in `cwd` without the repository's own programs: `ask` answers `{code, out, reason}`, `tell` its output or throws, `filters` whether one of the files has a filter. */
-async function gitIn(cwd) {
-  const listed = await execute(cwd, ['config', '--null', '--name-only', '--get-regexp', '^(filter|merge)\\.'])
-  const replaced = new Map(listed.out.split('\0').flatMap((name) => PROGRAMS.flatMap(({ key, as }) => { const found = key.exec(name); return found === null ? [] : as(found[1]) })))
+/**
+ * Git in `cwd` without the repository's own programs. A setting can hold in one checkout or on one branch alone, so a command that
+ * also works in another checkout names that in `others`. `ask` answers `{code, out, reason}`, `tell` its output or throws, `filters` whether one of the files has a filter.
+ */
+async function gitIn(cwd, ...others) {
+  const names = []
+  for (const place of [cwd, ...others]) names.push(...(await execute(place, ['config', '--null', '--name-only', '--get-regexp', NAMED])).out.split('\0'))
+  const replaced = new Map(names.flatMap((name) => PROGRAMS.flatMap(({ key, as }) => { const found = key.exec(name); return found === null ? [] : as(found[1]) })))
   const environment = { GIT_CONFIG_COUNT: String(replaced.size) }
   ;[...replaced].forEach(([key, value], index) => { environment[`GIT_CONFIG_KEY_${index}`] = key; environment[`GIT_CONFIG_VALUE_${index}`] = value })
   const ask = (...args) => execute(cwd, args, environment)
@@ -130,6 +139,26 @@ async function checkoutsOf(git) {
 }
 const isOwn = (name) => ({ path }) => basename(path) === name && WORKTREE.pool.every((folder, index, all) => path.split(sep).at(index - all.length - 1) === folder)
 const isCheckout = async (path) => await there(join(path, '.git')) !== undefined
+/** Git in the checkout `path`, whose files are there and not where a setting (core.worktree) says. */
+async function gitAt(path) {
+  const git = await gitIn(path)
+  if (await realpath((await git.tell('rev-parse', '--show-toplevel')).trim()) !== await realpath(path)) throw new WorktreeError(WORKTREE.text.elsewhere)
+  return git
+}
+/** `step`, again and again while it fails, for as long as another process may be at the same thing. */
+async function patiently(step) {
+  for (let left = WORKTREE.retry.times; ; left -= 1) {
+    try { return await step() } catch (error) { if (left === 0) throw error }
+    await pause(WORKTREE.retry.afterMs)
+  }
+}
+/** Writes the files of a new worktree. It has no index until they are all there, so one that was broken off is finished here. */
+async function fill(path) {
+  const git = await gitAt(path)
+  const isEmpty = async () => await there(resolve(path, (await git.tell('rev-parse', '--git-path', 'index')).trim())) === undefined
+  if (await isEmpty()) await patiently(async () => { if (await isEmpty()) await git.tell('reset', '--quiet', '--hard') })
+  return git
+}
 
 const lanes = new Map()
 /** One after another for one repository: two sessions of a name that start at once get the one worktree. */
@@ -187,20 +216,31 @@ export async function openWorktree(folder, name) {
     const found = all.find(isOwn(name))
     // The main checkout, where it is one: a pool in a linked checkout would go with it.
     const main = own === common || all[0].bare || !await isCheckout(all[0].path) ? top : all[0].path
-    if (found !== undefined && await isCheckout(found.path)) return answer(found.path, main, false)
     const path = found?.path ?? join(await poolIn(main), name)
-    // Its folder is gone but Git still lists it: only then is it taken over.
-    const again = found === undefined ? [] : ['--force']
-    if (await git.is('show-ref', '--verify', '--quiet', HEADS + branch)) await git.tell('worktree', 'add', ...again, path, branch)
-    else {
-      const from = (await git.ask('symbolic-ref', '--quiet', 'HEAD')).out.trim()
-      await git.tell('worktree', 'add', '--no-track', ...again, '-b', branch, path, (await git.tell('rev-parse', 'HEAD')).trim())
-      if (from.startsWith(HEADS)) {
-        await git.tell('config', `branch.${branch}.remote`, '.')
-        await git.tell('config', `branch.${branch}.merge`, from)
+    if ((await there(path))?.isSymbolicLink()) throw new WorktreeError(WORKTREE.text.linked(path))
+    if (found !== undefined && await isCheckout(path)) { await fill(path); return answer(path, main, false) }
+    const from = (await git.ask('symbolic-ref', '--quiet', 'HEAD')).out.trim()
+    const isNew = !await git.is('show-ref', '--verify', '--quiet', HEADS + branch) && await git.is('branch', '--no-track', branch, 'HEAD')
+    let created = false
+    try {
+      if (isNew && from.startsWith(HEADS)) {
+        await patiently(() => git.tell('config', `branch.${branch}.remote`, '.'))
+        await patiently(() => git.tell('config', `branch.${branch}.merge`, from))
       }
+      await patiently(async () => {
+        if (await isCheckout(path)) return
+        // Its folder is gone but Git still lists it: only then is it taken over.
+        await git.tell('worktree', 'add', '--no-checkout', ...(found === undefined ? [] : ['--force']), path, branch)
+        created = true
+      })
+      await fill(path)
+    } catch (error) {
+      // Nobody has it yet, and the next start must begin at the commit that is then the checkout's.
+      if (created) await git.ask('worktree', 'remove', '--force', path)
+      if (isNew) await git.ask('branch', '-D', branch)
+      throw error
     }
-    return answer(path, main, true)
+    return answer(path, main, created)
   })
 }
 
@@ -214,6 +254,13 @@ async function commitRest(git, message) {
   if (await git.filters(changes.map((line) => line.slice(3)))) return KEPT.uncommitted
   const done = await git.is('add', '--all') && await git.is('commit', '--quiet', '-m', message)
   return done ? undefined : KEPT.uncommitted
+}
+
+/** The repositories inside the worktree `path` that it commits as a link (submodules, or one added by `git add`): `{at, commit}`. */
+async function linksIn(git, path) {
+  const links = (await git.tell('ls-files', '--stage', '-z')).split('\0').filter((line) => line.startsWith('160000 ')).map((line) => ({ at: line.slice(line.indexOf('\t') + 1), commit: line.split(' ')[1] }))
+  const held = await Promise.all(links.map(({ at }) => isCheckout(join(path, at))))
+  return links.filter((_, index) => held[index])
 }
 
 /**
@@ -238,9 +285,17 @@ async function bringBack({ git, worktree, branch, into, all, message }) {
   let open
   for (const checkout of all) if (checkout.branch === into && await isCheckout(checkout.path)) open = checkout
   if (open === undefined) return await git.is('update-ref', into, after, before) ? undefined : KEPT.failed
-  const theirs = await gitIn(open.path)
+  const theirs = await gitAt(open.path)
   if (await theirs.filters((await git.tell('diff', '--name-only', '--no-renames', '-z', before, after)).split('\0').filter(Boolean))) return KEPT.filter
-  return await theirs.is('merge', '--quiet', '--ff-only', after) ? undefined : KEPT.checkout
+  return await theirs.is('merge', '--quiet', '--ff-only', '--no-squash', '--no-autostash', '--no-overwrite-ignore', after) ? undefined : KEPT.checkout
+}
+
+/** Removes the worktree's folder, whose changes are all committed; not while a repository of its own is in it. */
+async function removeFolder(repository, path, { open, links }) {
+  if (links.length > 0) return false
+  const git = await gitIn(repository, ...(open ? [path] : []))
+  // Git takes none with a submodule without force, also when the submodule's folder is empty.
+  return await git.is('worktree', 'remove', path) || (open && (await (await gitAt(path)).tell('status', '--porcelain')) === '' && git.is('worktree', 'remove', '--force', path))
 }
 
 /**
@@ -265,24 +320,29 @@ export async function closeWorktree({ repository, name, merge, message }) {
     if (!await git.is('show-ref', '--verify', '--quiet', branch)) return Object.freeze(open ? { state: STATE.kept, reason: KEPT.switched, path: own.path } : { state: STATE.gone })
     const stays = (reason, more) => Object.freeze({ state: STATE.kept, ...(reason === undefined ? {} : { reason }), branch: short, ...more })
     let worktree
+    let links = []
     if (open) {
       if (own.branch !== branch) return stays(KEPT.switched, { path: own.path })
-      worktree = await gitIn(own.path)
+      worktree = await fill(own.path)
       const rest = await commitRest(worktree, message)
       if (rest !== undefined) return stays(rest, { path: own.path })
+      links = await linksIn(worktree, own.path)
     }
     const upstream = (await git.tell('for-each-ref', '--format=%(upstream)', branch)).trim()
     const into = upstream.startsWith(HEADS) && await git.is('show-ref', '--verify', '--quiet', upstream) ? upstream : undefined
     const isIn = () => git.is('merge-base', '--is-ancestor', branch, into ?? 'HEAD')
     const had = !await isIn()
+    /** A commit that only a repository inside the worktree holds: the other branch would point at nothing. */
+    const isLoose = async ({ at, commit }) => (await git.ask('rev-parse', '--quiet', '--verify', `${into}:${at}`)).out.trim() !== commit
     let reason
     if (had && merge) {
       // Without its folder there is nowhere to merge but a checkout of the owner's, which stays untouched.
       if (into === undefined) reason = KEPT.noBranch
+      else if ((await Promise.all(links.map(isLoose))).includes(true)) reason = KEPT.embedded
       else if (worktree === undefined && !await git.is('merge-base', '--is-ancestor', into, branch)) reason = KEPT.failed
       else reason = await bringBack({ git, worktree, branch, into, all, message: `Merge ${short}: ${message}` })
     }
-    const removed = own === undefined || await git.is('worktree', 'remove', own.path)
+    const removed = own === undefined || await removeFolder(repository, own.path, { open, links })
     const done = await isIn()
     if (done && removed) await git.ask('branch', '-D', short)
     const more = { ...(into === undefined ? {} : { into: into.slice(HEADS.length) }), ...(removed ? {} : { path: own.path }) }

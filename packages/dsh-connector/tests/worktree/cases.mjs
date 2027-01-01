@@ -338,7 +338,6 @@ export function registerWorktreeCases(version) {
   for (const [kind, place, prepare] of [
     ['with a commit', 'nested', (n) => n.commit('nested')],
     ['without a commit', 'packages/nested', () => {}],
-    ['in a folder that Git ignores', 'vendor/nested', (n) => n.commit('nested')],
     ['already added to the branch', 'nested', (n, w) => { n.commit('nested'); w.commit('with the link') }],
   ]) {
     row(11, `repository inside, ${kind}`, 'kept, and everything is still there', async (t) => {
@@ -371,6 +370,47 @@ export function registerWorktreeCases(version) {
       assert.deepEqual([w.git('rev-parse', 'HEAD').trim(), w.read('a.txt'), w.read('left.txt')], [head, WORK, WORK])
     })
   }
+  row(11, 'a submodule (DT)', 'not filled: merged and the folder goes; filled: merged and the folder stays; moved to a commit of its own: kept / embedded', async (t) => {
+    const source = repo(t)
+    const r = repo(t)
+    r.git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', source.dir, 'sub')
+    r.commit('with a submodule')
+    for (const [name, prepare, expected, folder] of [
+      ['t1', () => {}, ['merged', undefined], false],
+      ['t2', (w) => w.git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init'), ['merged', undefined], true],
+      ['t3', (w) => { w.git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init'); const sub = checkout(w.at('sub')); sub.write('a.txt', WORK); sub.git('-c', 'user.name=x', '-c', 'user.email=x@example.invalid', 'commit', '--quiet', '--all', '-m', 'inside') }, ['kept', 'embedded'], true],
+    ]) {
+      const { w } = await opened(r, name)
+      prepare(w)
+      w.write(name + '.txt', WORK)
+      const { state, reason } = await close(r, { name })
+      assert.deepEqual([state, reason], expected, name)
+      assert.equal(w.has('.git'), folder, name)
+      assert.equal(r.has(name + '.txt'), state === 'merged', name)
+    }
+  })
+  row(11, 'an open that was broken off', 'a worktree whose files were never written is filled, by the next open and by a close, and nothing is taken for deleted', async (t) => {
+    const r = repo(t)
+    for (const [name, next] of [['t1', () => openWorktree(r.dir, 't1')], ['t2', () => close(r, { name: 't2' })]]) {
+      r.git('worktree', 'add', '--quiet', '--no-checkout', '-b', 'fishball/' + name, path.join(POOL, name))
+      await next()
+      assert.equal(r.on('fishball/' + name, 'a.txt') ?? r.on('main', 'a.txt'), 'base\n')
+    }
+    assert.equal(r.at(POOL) && checkout(r.at(path.join(POOL, 't1'))).read('a.txt'), 'base\n')
+    assert.equal(r.has(path.join(POOL, 't2')), false)
+  })
+  row(12, 'core.worktree', 'a worktree whose own settings put its files elsewhere is not touched there: close throws WorktreeError', async (t) => {
+    const r = repo(t)
+    const { w } = await opened(r)
+    const elsewhere = temp(t)
+    w.write('a.txt', WORK); w.commit('work')
+    r.write('b.txt', 'more\n'); r.commit('moved on')
+    r.git('config', 'extensions.worktreeConfig', 'true')
+    w.git('config', '--worktree', 'core.worktree', elsewhere)
+    await assert.rejects(close(r), WorktreeError)
+    assert.deepEqual(fs.readdirSync(elsewhere), [])
+    assert.equal(r.on('fishball/t1', 'a.txt'), WORK)
+  })
   row(11, 'unresolved merge, no name for commits', 'what cannot be committed stays in the folder (kept, unresolved / uncommitted)', async (t) => {
     const r = repo(t)
     const merging = await opened(r, 'merging')
