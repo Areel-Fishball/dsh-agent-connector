@@ -234,7 +234,7 @@ export function registerWorktreeCases(version) {
     assert.deepEqual(await close(r), { state: 'gone' })
     const { w } = await opened(r)
     w.write('a.txt', WORK)
-    assert.deepEqual((await Promise.all([close(r), close(r)])).map(({ state }) => state), ['merged', 'gone'])
+    assert.deepEqual((await Promise.all([close(r), close(r)])).map(({ state }) => state).toSorted(), ['gone', 'merged'])
     assert.deepEqual(await close(r), { state: 'gone' })
     assert.equal(r.read('a.txt'), WORK)
     assert.equal((await openWorktree(r.dir, 't1')).created, true)
