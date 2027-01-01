@@ -71,7 +71,7 @@ function partitions(sdk) {
     const listed = (await client.listTools()).tools
     const names = listed.map((x) => x.name)
     const at = names.indexOf(TOOL.sessionsList)
-    assert.deepEqual(names.slice(at, at + 6), [TOOL.sessionsList, TOOL.workspacesList, TOOL.workspaceCreate, TOOL.modelsList, TOOL.presetsList, TOOL.sessionStart])
+    assert.deepEqual(names.slice(at, at + 8), [TOOL.sessionsList, TOOL.workspacesList, TOOL.workspaceCreate, TOOL.modelsList, TOOL.presetsList, TOOL.agentsList, TOOL.agentsInstall, TOOL.sessionStart])
     for (const spec of SPECS) {
       const tool = listed.find((x) => x.name === spec.tool)
       assert.deepEqual(tool.inputSchema, D.emptyInput, spec.tool)

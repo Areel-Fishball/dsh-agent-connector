@@ -21,8 +21,8 @@ export const SESSION_PRESETS = Object.freeze({
     tool: 'session_start',
     argument: 'preset',
     required: Object.freeze(['attachments', 'folder', 'message', 'title']),
-    /** The optional arguments after the change (model and reasoningEffort unchanged); WORKTREES (2026-12-31) adds worktree. */
-    optional: Object.freeze(['model', 'preset', 'reasoningEffort', 'worktree']),
+    /** The optional arguments after the change (model and reasoningEffort unchanged); WORKTREES (2026-12-31) adds worktree, EXTERNAL-AGENTS (2027-01-02) agent. */
+    optional: Object.freeze(['agent', 'model', 'preset', 'reasoningEffort', 'worktree']),
     /** "mentions presets_list and that explicit model and reasoningEffort override the preset". */
     mentions: 'presets_list',
     override: Object.freeze([/\bmodel\b/, /\breasoningEffort\b/, /\boverrid\w*/i, /\bpreset\b/]),

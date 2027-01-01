@@ -83,9 +83,28 @@ jobs:
         continue-on-error: ${{ github.ref != 'refs/heads/main' && github.event_name != 'pull_request' }}
         run: node scripts/publish.mjs compare "$RUNNER_TEMP"/release/*.tgz 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  external-agents:
+    name: The dsh-ntr versions we install, on their DSHs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm install -g "npm@${NPM_VERSION}" "pnpm@${PNPM_VERSION}"
+      - run: npm ci --ignore-scripts --legacy-peer-deps
+      - name: Each pair of PLUGIN.tested, with the real packages and a stand-in agent
+        run: npm run test:external-agents
+
   publish:
     name: Publish to npm
-    needs: [check, pack]
+    needs: [check, pack, external-agents]
     if: github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30

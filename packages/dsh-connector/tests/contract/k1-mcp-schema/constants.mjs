@@ -112,9 +112,10 @@ export const EVENT_TYPES = Object.freeze([
  * single sidebar URL (PLAN.md "Removed", 2026-12-07) withdraws the settings redesign's set_page_url;
  * DSH-WORKSPACE-CREATE (K1 amendment, owner spec 2026-12-10) adds workspace_create right after workspaces_list; with
  * set_access_url withdrawn too there are 24. WORKTREES (the owner, 2026-12-31) adds worktree_close right after session_start (25).
+ * EXTERNAL-AGENTS (the owner, 2027-01-02) adds agents_list and agents_install right before session_start (27).
  */
 export const CORE_TOOLS = Object.freeze([
-  'sessions_list', 'workspaces_list', 'workspace_create', 'models_list', 'presets_list', 'session_start', 'worktree_close', 'session_message', 'session_redirect', 'session_stop', 'session_read', 'session_release',
+  'sessions_list', 'workspaces_list', 'workspace_create', 'models_list', 'presets_list', 'agents_list', 'agents_install', 'session_start', 'worktree_close', 'session_message', 'session_redirect', 'session_stop', 'session_read', 'session_release',
   'approvals_list', 'approval_answer', 'question_answer', 'prompts_list', 'prompt_answer', 'grants_list', 'grant_revoke',
   'attachment_put', 'attachment_read', 'inbox_poll', 'inbox_ack', 'pair', 'set_name',
 ])

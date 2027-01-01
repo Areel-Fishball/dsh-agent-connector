@@ -23,6 +23,8 @@ export const USER_SOURCES = Object.freeze(['user', 'user-rpc'])
  */
 export const SOURCE = Object.freeze({
   relay: Object.freeze({ kind: 'agent-message', form: 'relay' }),
+  /** To a session that an outside agent runs: dsh-ntr passes on what the user says and nothing else. `senderSessionId` still tells who it was. */
+  external: Object.freeze({ kind: 'user' }),
   via: Object.freeze({ message: 'message', redirect: 'redirect' }),
 })
 

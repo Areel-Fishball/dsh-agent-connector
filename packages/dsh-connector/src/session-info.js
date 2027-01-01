@@ -161,7 +161,9 @@ export const textOfEvent = (event) => {
  * @returns a SESSION_INFO.roles value other than assistant.
  */
 export function senderOf(source, fishballId) {
-  if (USER_SOURCES.includes(source?.kind)) return SESSION_INFO.roles.user
-  if (source?.kind !== SOURCE.relay.kind) return SESSION_INFO.roles.context
+  // A message that names its sender was relayed, also one worded as the user's for an outside agent (SOURCE.external).
+  const isRelayed = typeof source?.senderSessionId === 'string'
+  if (USER_SOURCES.includes(source?.kind) && !isRelayed) return SESSION_INFO.roles.user
+  if (source?.kind !== SOURCE.relay.kind && !(source?.kind === SOURCE.external.kind && isRelayed)) return SESSION_INFO.roles.context
   return typeof fishballId === 'string' && source.senderSessionId === fishballId ? SESSION_INFO.roles.fishball : SESSION_INFO.roles.agent
 }

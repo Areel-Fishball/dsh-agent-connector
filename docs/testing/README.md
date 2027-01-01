@@ -46,7 +46,8 @@ Run these from the repository root.
 | Some cases | `node scripts/test.mjs dsh-agent-connector -- --test-name-pattern="MAILBOX"` |
 | Which files | add `--list` |
 | Every package | `npm run test:all` |
-| Before a release | the same with `DSH_TEST_MATRIX=0.3.0-rc.2,0.4.0-rc.1` (every supported version, comma-separated) |
+| The dsh-ntr versions we install | `npm run test:external-agents`: every DSH of `PLUGIN.tested`, downloaded when it is not in the versions folder |
+| Before a release | `npm run test:all` with `DSH_TEST_MATRIX=0.3.0-rc.2,0.4.0-rc.1,0.4.0-rc.2` (every supported version, comma-separated) |
 
 After editing a `client.*.js` file, run `node scripts/client-stamps.mjs`; the test runner refuses a stale stamp.
 

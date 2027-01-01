@@ -35,7 +35,7 @@ const FIELD = Object.freeze({
   assignmentId: 'assignmentId', turnSeq: 'turnSeq', approvalId: 'approvalId', offerId: 'offerId', questionId: 'questionId',
   answers: 'answers', id: 'id', selected: 'selected', approve: 'approve', feedback: 'feedback', promptId: 'promptId',
   grantId: 'grantId', transferId: 'transferId', name: 'name', total: 'total', mediaType: 'mediaType', chunks: 'chunks',
-  attachmentId: 'attachmentId', worktree: 'worktree', repository: 'repository', message: 'message',
+  attachmentId: 'attachmentId', worktree: 'worktree', repository: 'repository', message: 'message', agent: 'agent',
 })
 
 /**
@@ -169,6 +169,7 @@ const RULES = Object.freeze({
     if (has(args, FIELD.model)) nonEmpty(args.model, FIELD.model)
     if (has(args, FIELD.reasoningEffort)) nonEmpty(args.reasoningEffort, FIELD.reasoningEffort)
     if (has(args, FIELD.preset)) nonEmpty(args.preset, FIELD.preset)
+    if (has(args, FIELD.agent)) nonEmpty(args.agent, FIELD.agent)
     if (has(args, FIELD.worktree)) worktreeName(args.worktree)
     attachments(args.attachments)
   },

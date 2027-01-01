@@ -39,6 +39,8 @@ import { checkedPreset, isPresetRejection, presetRefusal } from './presets.js'
 import { byteLength, cutToBytes } from '../text.js'
 import { createImagePort } from './images.js'
 import { stopTree } from './tree-stop.js'
+import { isExternal } from '../external-agents/plugin.js'
+import { PLUGIN as EXTERNAL } from '../external-agents/constants.js'
 
 /** The main-DSH services every operation needs; a missing one is a wiring error, not a refusal. */
 const DSH_SERVICES = Object.freeze(['sessions', 'sessionController', 'agents', 'workspaceRegistry'])
@@ -103,11 +105,12 @@ const ROLE = SESSION_INFO.roles
 /**
  * One user message with the connector as the sender (`senderId`, the read's `principal`). `via`
  * names the tool that sent it (SOURCE.via), so a redirect is told apart from a message in the log.
+ * `form`: SOURCE.external for a session that an outside agent runs.
  */
-function userMessageOf(text, senderId, attachments = [], via = SOURCE.via.message) {
+function userMessageOf(text, senderId, attachments = [], via = SOURCE.via.message, form = SOURCE.relay) {
   return createUserMessage({
     content: [{ type: SESSION_INFO.textBlock, text }, ...attachments],
-    source: { ...SOURCE.relay, senderSessionId: senderId, via },
+    source: { ...form, senderSessionId: senderId, via },
   })
 }
 
@@ -299,7 +302,7 @@ export function createSessionPort(ctx, options) {
 
   /** Hand a message to a session's agent and flush it; false on the flush is unconfirmed, never failed. */
   async function handOver(agent, text, send, attachments, via) {
-    await send(agent, userMessageOf(text, senderId, attachments, via))
+    await send(agent, userMessageOf(text, senderId, attachments, via, isExternal(ctx, agent.session) ? SOURCE.external : SOURCE.relay))
     let flushed = false
     try { flushed = await ctx.sessions.flush(agent.session) === true } catch { /* Unconfirmed, not undelivered. */ }
     if (flushed) {
@@ -382,17 +385,20 @@ export function createSessionPort(ctx, options) {
    * once the session exists and before its first message (R-ROUTE-01): the caller makes it managed
    * then, and reports the outcome itself. A failed first delivery still answers the sessionId
    * (logged): the session exists.
+   * With `external` (external-agents/index.js `forStart`) an outside agent runs the session: `model` and `reasoningEffort` are that agent's, and a session it
+   * could not be set for is archived and refused.
    */
-  async function start({ target, title, model, reasoningEffort, preset, message, attachments: hostRefs = [], worktree, onCreated }) {
+  async function start({ target, title, model, reasoningEffort, preset, message, attachments: hostRefs = [], worktree, external, onCreated }) {
     // Bounded first: an oversized first message creates no session.
     boundMessage(message, readLimits())
     // Validate the model before anything is created, so a refused choice leaves no session behind.
     let selection
-    try { selection = await prepareSessionModel(ctx, model, reasoningEffort) } catch (error) { throw startRefusal(error) }
+    await external?.check()
+    try { selection = external === undefined ? await prepareSessionModel(ctx, model, reasoningEffort) : undefined } catch (error) { throw startRefusal(error) }
     // The preset too (SESSION-PRESETS): DSH resolves it inside create, but an unknown id must be
     // refused with the usable ids before a session exists. It composes plugins only, so the model
     // selection above is applied after creation exactly as without a preset.
-    const agentPreset = await checkedPreset(ctx, preset)
+    const agentPreset = external === undefined ? await checkedPreset(ctx, preset) : EXTERNAL.preset
     // Consume hostRefs only after the model and preset checks: a refusal keeps the refs usable.
     const attachments = await attachmentsOf(hostRefs)
     // Before the session: a repository that refuses one leaves no session behind.
@@ -400,6 +406,7 @@ export function createSessionPort(ctx, options) {
     const created = await createSession(target, agentPreset)
     const named = nameSession(created.sessionId, title)
     if (selection !== undefined) await applySessionModel(ctx, created.sessionId, selection)
+    await external?.bind(created.sessionId)
     if (place !== undefined) await worktree.enter(created.sessionId, place)
     await onCreated(created.sessionId)
     let running = false
