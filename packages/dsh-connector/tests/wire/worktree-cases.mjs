@@ -128,6 +128,24 @@ export function registerWorktreeWireCases(sdk) {
     assert.deepEqual([r.on('fishball/conflict', 'a.txt'), r.on('fishball/keep', 'keep.txt')], [WORK, WORK])
     assert.deepEqual(r.owners(), before)
   })
+  row('worktree_close with ignored files (EP)', 'the answer names them and where they stay, merged or not; a worktree ended without a merge is merged later', async (t) => {
+    const x = await setup(t, sdk)
+    const { id, r } = await x.workspace()
+    r.write('.gitignore', 'dist/\n'); r.commit('ignore')
+    const paths = {}
+    for (const name of ['in', 'later']) {
+      const { sessionId, worktree } = await x.start(id, { worktree: name })
+      await x.w.call('waitIdle', { sessionId })
+      const w = checkout(worktree.path)
+      w.write(name + '.txt', WORK); w.write('dist/app', WORK)
+      paths[name] = worktree.path
+    }
+    const left = { names: ['dist/'], more: 0 }
+    assert.deepEqual(await x.close(r, 'in'), { ok: true, state: 'merged', branch: 'fishball/in', into: 'main', path: paths.in, left })
+    assert.deepEqual(await x.close(r, 'later', { merge: false }), { ok: true, state: 'kept', branch: 'fishball/later', into: 'main', path: paths.later, left })
+    assert.deepEqual(await x.close(r, 'later'), { ok: true, state: 'merged', branch: 'fishball/later', into: 'main', path: paths.later, left })
+    assert.deepEqual([r.read('in.txt'), r.read('later.txt')], [WORK, WORK])
+  })
   row('a worktree that is gone (ST)', 'its session does not go on in the folder it was started for: the next turn does no work there and DSH keeps its directory; after a release, and for a session without a worktree, DSH\'s own rule holds', async (t) => {
     const x = await setup(t, sdk)
     const { id, r } = await x.workspace()
