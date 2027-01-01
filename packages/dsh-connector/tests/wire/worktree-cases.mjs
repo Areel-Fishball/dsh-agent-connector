@@ -128,6 +128,18 @@ export function registerWorktreeWireCases(sdk) {
     assert.deepEqual([r.on('fishball/conflict', 'a.txt'), r.on('fishball/keep', 'keep.txt')], [WORK, WORK])
     assert.deepEqual(r.owners(), before)
   })
+  row('a worktree that is gone (ST)', 'its session does not go on in the folder it was started for: the next turn does no work there and DSH keeps its directory; after a release, and for a session without a worktree, DSH\'s own rule holds', async (t) => {
+    const x = await setup(t, sdk)
+    const { id, r } = await x.workspace()
+    const { sessionId } = await x.start(id, { worktree: 'task-1' })
+    await x.placed(sessionId)
+    assert.equal((await x.close(r, 'task-1')).state, 'nothing')
+    await call(x.client, TOOL.sessionMessage, { sessionId, message: 'Go on.', attachments: [] })
+    assert.deepEqual(await x.placed(sessionId), { directory: poolOf(r, 'task-1'), groups: [id] })
+    await assert.rejects(x.w.call('worktreeEnsure', { sessionId }), /is gone/)
+    await okCall(x.client, TOOL.sessionRelease, { sessionId, reason: 'fixture' })
+    assert.equal(await x.w.call('worktreeEnsure', { sessionId }), r.dir)
+  })
   row('worktree_close refusals (EP)', 'a missing, undeclared, wrong-typed or empty argument and a bad name are invalid-arguments and end nothing; a folder that is no repository is conflict', async (t) => {
     const x = await setup(t, sdk)
     const { id, r } = await x.workspace()

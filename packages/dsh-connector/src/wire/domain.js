@@ -19,7 +19,7 @@ import { createPromptGate } from '../domain/prompt-gate.js'
 import { createPrompts } from '../domain/prompts.js'
 import { createQuestions } from '../domain/questions.js'
 import { folderOf, placeOf } from '../domain/folder.js'
-import { createWorktrees, grantGitDirectory } from '../domain/worktrees.js'
+import { createWorktrees, grantGitDirectory, keepOutOfCheckout } from '../domain/worktrees.js'
 import { createDiscovery } from '../domain/discovery.js'
 import { createSessionPort } from '../domain/session-port.js'
 import { createSessionTools } from '../domain/session-tools.js'
@@ -89,6 +89,7 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
 
     const worktrees = createWorktrees(ctx, logger)
     await grantGitDirectory(ctx, logger)
+    closers.push(keepOutOfCheckout(ctx, (sessionId) => managerOf(rootSessionOf(ctx, sessionId) ?? sessionId) !== undefined))
     const directoryOf = ({ cwd, workspaceId }) => cwd ?? folderOf(ctx.workspaceRegistry, ctx.workspaceRegistry.list().find(({ id }) => id === workspaceId))
 
     let sweepQueued = false

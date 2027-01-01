@@ -761,6 +761,7 @@ task share one. The caller names it; the connector makes it, because it runs whe
   (the checkout that has `into` open has changes of its own there), `filter`, `failed`.
 - **Refusals**: a repository in which Git cannot do it is `conflict`, with a `message` that holds Git's reason; nothing was started. A DSH
   without the working-directory service is `feature-off`.
+- A managed session whose worktree is gone does nothing more: its next turn fails. It never goes on in the folder it was started for.
 - No hook, filter, merge driver or signing program of the repository runs; files of Git LFS stay pointers in the worktree.
 
 ## private_key_jwt amendment (2026-12-19): browser client authentication

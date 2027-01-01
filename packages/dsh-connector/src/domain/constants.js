@@ -266,6 +266,7 @@ export const WORKTREES = Object.freeze({
     notOpened: (reason) => `The folder's repository has no worktree for this, so nothing was started: ${reason}.`,
     notClosed: (reason) => `The worktree could not be ended: ${reason}.`,
     notEntered: 'DSH could not move the new session into its worktree, so it was given no work and was archived.',
+    gone: (directory) => `This session's worktree ${directory} is gone, so the session does nothing more. Start a new session for further work.`,
   }),
   log: Object.freeze({
     notEntered: 'session %s could not enter its worktree (%s)',

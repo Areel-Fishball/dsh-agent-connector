@@ -3,11 +3,13 @@
  * Git work on this DSH's own computer; DSH's working-directory service moves the new session there, so it stays in its
  * workspace, its sandbox follows, and it is there again after a restart.
  */
+import { stat } from 'node:fs/promises'
+import { sep } from 'node:path'
 import { REFUSAL } from '../../mcp-schema/index.js'
 import { OPTIONAL_SERVICE } from '../constants.js'
 import { ArgumentRefusal, RefusalError, diagnosticOf } from '../errors.js'
 import { WORKTREES } from './constants.js'
-import { closeWorktree, openWorktree, WorktreeError } from './worktree.js'
+import { closeWorktree, openWorktree, WORKTREE, WorktreeError } from './worktree.js'
 
 /** Git's own reason goes to the caller, who named the folder; any other failure is `operation-failed`. */
 const refusing = (run, text) => run.catch((error) => { throw error instanceof WorktreeError ? new ArgumentRefusal(REFUSAL.conflict, text(error.message)) : error })
@@ -18,6 +20,19 @@ export async function grantGitDirectory(ctx, logger) {
   if (ctx.get(OPTIONAL_SERVICE.workingDirectory) === undefined) return
   try { await ctx.plugin(await import('@deepseek-ai/dsh-sandbox-policy-git')) } catch (error) { logger.warn(WORKTREES.log.noGrant, diagnosticOf(error)) }
 }
+
+const isInPool = (path) => path.includes(sep + WORKTREE.pool.join(sep) + sep)
+/**
+ * A managed session whose worktree is gone stops: DSH would let it go on in the folder it was started for, which is the owner's own
+ * checkout (the owner, 2027-01-01). A move to a named folder is the caller's choice and passes. @returns the listener's disposer
+ */
+export const keepOutOfCheckout = (ctx, isManaged) => ctx.on('working-directory/access', async ({ agent, path }, next) => {
+  if (path === null && isManaged(agent.session.id)) {
+    const directory = ctx.get(OPTIONAL_SERVICE.workingDirectory).get(agent.session)
+    if (isInPool(directory) && !(await stat(directory).catch(() => undefined))?.isDirectory()) throw new Error(WORKTREES.text.gone(directory))
+  }
+  return next()
+})
 
 /** @param ctx - the row's context (`workingDirectory`, `sessionController`, `workspaceRegistry`) */
 export function createWorktrees(ctx, logger) {
