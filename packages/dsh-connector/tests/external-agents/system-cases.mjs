@@ -163,6 +163,31 @@ export function registerExternalAgentCases(sdk) {
     assert.match((await w.call('session', { sessionId })).events.filter(({ type }) => type === 'assistant/message').at(-1).text, /yes-once/)
   })
 
+  // What Fishball's own sessions use of the plugin when an agent runs them (dsh-fishball DESIGN §50): none of it but `ntrLlm` is an interface the plugin promises.
+  row('OWN-SESSIONS (UC)', 'an agent saved for one session with its folder, environment, MCP server and idle time is listed and answers through the model provider, goes on after a tool\'s result, shows its own tool call, answers once by ntrLlm, and is gone when deleted', async (t) => {
+    const w = await installed(sdk)
+    const folder = await w.call('folder', { name: 'fbtest-own-session' })
+    const id = 'fbtest-own'
+    const names = async () => (await plugin(w, 'agents/list')).agents.map((agent) => agent.id)
+    await saveAgent(w, { id, cwd: folder, allowedCwdRoots: [folder], env: { FBTEST_AGENT: 'own' }, idleTimeoutMs: 600_000, mcpServers: [{ name: 'fishball', transport: 'http', url: 'http://127.0.0.1:9/mcp', headers: { Authorization: 'Bearer fbtest' } }] })
+    assert.ok((await names()).includes(id))
+    const textOf = (chunks) => chunks.filter(({ type }) => type === 'text-delta').map(({ text }) => text).join('')
+    const ask = (text, model = id + '@large') => w.call('ownStream', { model, sessionId: id, text })
+    assert.ok((await w.call('ownModel', { model: id + '@large' })).name.length > 0)
+    const first = await ask('SHOW what you have')
+    assert.match(textOf(first), new RegExp(`\\|${folder}\\|large\\|`))
+    assert.ok(textOf(first).includes('{"mcp":["fishball http://127.0.0.1:9/mcp"],"variable":"own"}'), textOf(first))
+    assert.deepEqual(first.at(-1).reason, { kind: 'stop' })
+    assert.equal((await plugin(w, 'agents/list')).agents.find((agent) => agent.id === id).agentCapabilities.mcpCapabilities.http, true)
+    // The plugin ends its answer at the agent's tool call and gives the rest to the request that brings a tool's result.
+    const tool = await ask('TOOL please')
+    assert.ok(tool.some(({ type, blockType }) => type === 'block-start' && blockType === 'tool-call'), JSON.stringify(tool))
+    assert.match(textOf(await w.call('ownStream', { model: id + '@large', sessionId: id })), /TOOL please/)
+    assert.match(textOf(await w.call('oneShot', { agentId: id, model: 'small', content: [{ type: 'text', text: 'Once' }] })), /small\|low\] Once/)
+    await plugin(w, 'agent/delete', { agentId: id })
+    assert.equal((await names()).includes(id), false)
+  })
+
   row('10 what was installed stays (ST)', 'DSH restarted: the plugin and the owner\'s agent are as before, and a new session runs', async (t) => {
     const w = await installed(sdk)
     await w.restart()

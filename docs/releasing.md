@@ -29,8 +29,8 @@ and a change it needs is published here first.
 
 `agents_install` puts the third-party plugin dsh-ntr into a DSH, and only in the version that was tested with that DSH: the table `PLUGIN.tested`
 in `packages/dsh-connector/src/external-agents/constants.js`. `npm run test:external-agents` takes each pair of it through the real packages with a
-stand-in agent: install, choose the agent, first message, approval, question, stop, the end that wakes the manager, and a restart that keeps it all. Nothing is published
-while a pair fails.
+stand-in agent: install, choose the agent, first message, approval, question, stop, the end that wakes the manager, a restart that keeps it all, and what Fishball's own
+sessions use of the plugin when an agent runs them. Nothing is published while a pair fails.
 
 - **A new DSH version** has no entry, so its users are offered no install until one is added: add the DSH to `RELEASE_MATRIX`
   (`packages/dsh-connector-test-helpers/src/constants.mjs`) and to the table, and run the command.

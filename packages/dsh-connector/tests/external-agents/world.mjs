@@ -11,7 +11,7 @@ import { scenario } from 'dsh-connector-test-helpers/connector-world/world'
 
 const { TOOL } = K1
 const AGENT = path.join(import.meta.dirname, 'fake-agent.mjs')
-const EXTENSION = path.join(import.meta.dirname, '..', 'wire', 'worktree-extension.mjs')
+const EXTENSION = path.join(import.meta.dirname, 'own-session-extension.mjs')
 /** What npm needs to reach its registry from here. */
 const NETWORK = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(?:https?_proxy|no_proxy|node_extra_ca_certs|npm_config_.*)$/i.test(name)))
 export const INSTALL_MS = 180_000

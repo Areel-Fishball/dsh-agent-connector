@@ -4,6 +4,7 @@
  * - `RUN <json>`: asks to run that command (a shell call as Claude Code sends it) and ends with the option it was given;
  * - `CALL <json>`: asks for that ACP tool call; `ALWAYS`: offers no option to allow it once;
  * - `FORM`: an ACP form;
+ * - `SHOW`: names the MCP servers it was given and the variable FBTEST_AGENT of its environment; `TOOL`: reports a tool call of its own before it answers;
  * - `WAIT`: works until it is cancelled; `FAIL`: the prompt fails; `DIE`: the process ends.
  * Every answer begins with where it works and on which model and effort, and ends with the prompt's first line.
  */
@@ -42,16 +43,22 @@ async function prompt({ sessionId, prompt: blocks }) {
     } } })
     say(JSON.stringify(answer) + ' ')
   }
+  if (text.includes('SHOW')) say(JSON.stringify({ mcp: session.mcp, variable: process.env.FBTEST_AGENT }) + ' ')
+  if (text.includes('TOOL')) {
+    const report = (update) => write({ method: 'session/update', params: { sessionId, update: { toolCallId: 'own-1', ...update } } })
+    report({ sessionUpdate: 'tool_call', title: 'Reads', kind: 'read', status: 'in_progress' })
+    report({ sessionUpdate: 'tool_call_update', status: 'completed' })
+  }
   if (text.includes('WAIT')) { await new Promise((resolve) => { session.cancel = resolve }); return { stopReason: 'cancelled' } }
   say(text.split('\n')[0])
   return { stopReason: 'end_turn' }
 }
 
 const handlers = {
-  initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: {} }, agentInfo: { name: 'fake-agent', title: 'Fake agent', version: '1.0.0' }, authMethods: [] }),
-  'session/new': ({ cwd }) => {
+  initialize: () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: {}, mcpCapabilities: { http: true } }, agentInfo: { name: 'fake-agent', title: 'Fake agent', version: '1.0.0' }, authMethods: [] }),
+  'session/new': ({ cwd, mcpServers = [] }) => {
     const sessionId = `fake-${process.pid}-${++ids}`
-    const session = { cwd, model: MODELS[0], effort: EFFORTS[0] }
+    const session = { cwd, model: MODELS[0], effort: EFFORTS[0], mcp: mcpServers.map(({ name, url }) => `${name} ${url}`) }
     sessions.set(sessionId, session)
     return { sessionId, configOptions: config(session) }
   },
