@@ -19,7 +19,7 @@
     "pack": "node scripts/pack.mjs",
     "pack:check": "node scripts/pack.mjs --check"
   },
-  "version": "1.5.0",
+  "version": "1.6.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Areel-Fishball/dsh-agent-connector.git"
