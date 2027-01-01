@@ -24,6 +24,12 @@ or when the tarball does not name this repository. On `staging`, "raise the vers
 `dsh-fishball-bundle` depends on this package with a caret range, so its users get a new minor or patch version by themselves,
 and a change it needs is published here first.
 
+## The test release
+
+Every push to `staging` also starts `.github/workflows/staging.yml`. It packs the connector under a version such as `1.6.0-staging.<time>.<commit>`
+and replaces the files of the prerelease `staging-build`, and nothing goes to npm. Every Fishball repository has one, made by the same
+`scripts/staging-release.mjs`. Fishball's own takes the connector from this branch when it is packed, so push here first.
+
 ## When a run stops
 
 Open it and choose "Re-run failed jobs": it goes on with the tarball of that run, does not publish twice, and sets the tag. If a newer version

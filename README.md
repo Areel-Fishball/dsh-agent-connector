@@ -15,6 +15,20 @@ troubleshooting.
 Any standard MCP client can use the connector. [Fishball](https://github.com/Areel-Fishball/dsh-fishball) is one of them; its
 bundle `dsh-fishball-bundle` already installs the connector, so do not add it twice.
 
+### Test build
+
+The newest code from the branch `staging`, before it is released. **Untested: it may break.** It comes from GitHub, not npm. If you use Fishball, take [its test build](https://github.com/Areel-Fishball/dsh-fishball/blob/staging/README.md#developer-channel) instead, which has this one inside.
+
+```bash
+# With DSH quit. To install, update or go back, remove first. The time at the end makes pnpm download it again
+dsh plugin --profile web remove dsh-agent-connector
+dsh plugin --profile web add "https://github.com/Areel-Fishball/dsh-agent-connector/releases/download/staging-build/dsh-agent-connector-staging.tgz?$(date +%s)"
+
+# Back to the release
+dsh plugin --profile web remove dsh-agent-connector
+dsh plugin --profile web add dsh-agent-connector
+```
+
 ## In this repository
 
 | Folder | npm name | What it is |

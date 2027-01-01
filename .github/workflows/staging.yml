@@ -1,0 +1,62 @@
+# The test release: a push to staging packs the connector and puts it on GitHub. Nothing goes to npm; publish.yml does that, from main only.
+# docs/releasing.md, "The test release".
+name: Test release
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch: # works once this file is on main
+
+permissions: {}
+
+concurrency: test-release
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  pack:
+    name: Pack staging
+    if: github.ref == 'refs/heads/staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm install -g npm@11 pnpm@10
+      - run: node scripts/pack-staging.mjs "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-release
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Put it on GitHub
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the prerelease that holds the files. This job installs nothing
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-release
+          path: ${{ runner.temp }}/release
+      - name: Replace the files of the test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/staging-release.mjs "$RUNNER_TEMP/release"

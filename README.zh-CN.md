@@ -14,6 +14,20 @@ dsh plugin --profile web add dsh-agent-connector
 任何标准的 MCP 客户端都能用它，[Fishball](https://github.com/Areel-Fishball/dsh-fishball) 只是其中一个。Fishball 的整合包
 `dsh-fishball-bundle` 已经带了这个连接器，不用再装一遍。
 
+### 测试版
+
+`staging` 分支上还没发布的最新代码。**未经测试，可能出错。** 它来自 GitHub，不经过 npm。如果你用 Fishball，请装 [Fishball 的测试版](https://github.com/Areel-Fishball/dsh-fishball/blob/staging/README.zh-CN.md#开发者渠道)，里面已经包含它。
+
+```bash
+# 先退出 DSH。安装、更新、换回都要先移除。地址末尾的时间会让 pnpm 重新下载
+dsh plugin --profile web remove dsh-agent-connector
+dsh plugin --profile web add "https://github.com/Areel-Fishball/dsh-agent-connector/releases/download/staging-build/dsh-agent-connector-staging.tgz?$(date +%s)"
+
+# 换回正式版
+dsh plugin --profile web remove dsh-agent-connector
+dsh plugin --profile web add dsh-agent-connector
+```
+
 ## 仓库里有什么
 
 | 文件夹 | npm 包名 | 内容 |
