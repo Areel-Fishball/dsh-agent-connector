@@ -31,7 +31,7 @@ const unwrapped = (result) => result.structuredContent
  * @returns {Readonly<Record<string, (args: object, call: {caller: object}) => Promise<object>>>}
  */
 export function createHandlers({ pairs, mailbox, managed, manageWork, checkCurrentTurn, domain, now, logger }, access, offers) {
-  const { sessions, interactions, attachments, models, workspaces, presets } = domain
+  const { sessions, interactions, attachments, models, workspaces, worktrees, presets } = domain
 
   /**
    * Runs `body(args, caller, root, admit)` once the session table (sessions.js) allows it. `admit()`
@@ -95,6 +95,8 @@ export function createHandlers({ pairs, mailbox, managed, manageWork, checkCurre
       { sessions, managed, logger, manage: manageWork === undefined ? undefined : (sessionId) => manageWork(sessionId, caller) },
       args, caller.principalKey,
     ),
+    // By its name, whoever started there: a closed task's sessions may be gone already.
+    [TOOL.worktreeClose]: async (args) => ok(await worktrees.close(args)),
     [TOOL.sessionMessage]: delivery((input) => sessions.message(input)),
     [TOOL.sessionRedirect]: delivery((input) => sessions.redirect(input)),
     [TOOL.sessionStop]: managing(async (args, caller, root, admit) => {

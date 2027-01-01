@@ -18,7 +18,8 @@ import { createPermissions } from '../domain/permissions.js'
 import { createPromptGate } from '../domain/prompt-gate.js'
 import { createPrompts } from '../domain/prompts.js'
 import { createQuestions } from '../domain/questions.js'
-import { placeOf } from '../domain/folder.js'
+import { folderOf, placeOf } from '../domain/folder.js'
+import { createWorktrees, grantGitDirectory } from '../domain/worktrees.js'
 import { createDiscovery } from '../domain/discovery.js'
 import { createSessionPort } from '../domain/session-port.js'
 import { createSessionTools } from '../domain/session-tools.js'
@@ -45,7 +46,7 @@ const refused = (code) => Object.freeze({ ok: false, code })
  * @param deps.routing - the routing composition
  * @param deps.stoppedByManager - the session source's mark for a stop the port makes for the manager
  * @param deps.logger - the row's logger
- * @returns `{sessions, interactions, attachments, models, workspaces, presets, close}`
+ * @returns `{sessions, interactions, attachments, models, workspaces, worktrees, presets, close}`
  */
 export async function createSessionDomain(ctx, { storageDomain, readLimits, routing, stoppedByManager, logger }) {
   const now = Date.now
@@ -86,6 +87,10 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
     const tools = createSessionTools(ctx, { routing, managed: routing.managed, readLimits, logger })
     closers.push(() => tools.close())
 
+    const worktrees = createWorktrees(ctx, logger)
+    await grantGitDirectory(ctx, logger)
+    const directoryOf = ({ cwd, workspaceId }) => cwd ?? folderOf(ctx.workspaceRegistry, ctx.workspaceRegistry.list().find(({ id }) => id === workspaceId))
+
     let sweepQueued = false
     let closing = false
     closers.push(() => { closing = true })
@@ -120,6 +125,7 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
           ...(args.model === undefined ? {} : { model: args.model }),
           ...(args.reasoningEffort === undefined ? {} : { reasoningEffort: args.reasoningEffort }),
           ...(args.preset === undefined ? {} : { preset: args.preset }),
+          ...(args.worktree === undefined ? {} : { worktree: { open: () => worktrees.open(directoryOf(target), args.worktree), enter: worktrees.enter } }),
           onCreated,
         })
       },
@@ -152,6 +158,6 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
     })
 
     const { models, workspaces, presets } = createDiscovery(ctx)
-    return Object.freeze({ sessions, interactions, attachments, models, workspaces, presets, close })
+    return Object.freeze({ sessions, interactions, attachments, models, workspaces, worktrees, presets, close })
   }
 }

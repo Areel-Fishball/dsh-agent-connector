@@ -17,7 +17,7 @@ import { LOG } from './constants.js'
  * @param deps.logger - `{warn}`
  * @param args - session_start's arguments, already checked against its schema and payload rules
  * @param principalKey - the principal that will manage the session
- * @returns `{ok: true, sessionId, managed, running, titleError?, workspaceError?}` or `{ok: false, code}`
+ * @returns `{ok: true, sessionId, managed, running, titleError?, workspaceError?, worktree?}` or `{ok: false, code}`
  * @throws a domain RefusalError (the port's refusals) or any other failure, as the port throws them
  */
 export async function startManaged({ sessions, managed, logger, manage }, args, principalKey) {
@@ -37,5 +37,6 @@ export async function startManaged({ sessions, managed, logger, manage }, args, 
     ok: true, sessionId: started.sessionId, managed: managedNow, running: started.running === true,
     ...(started.titleError === undefined ? {} : { titleError: started.titleError }),
     ...(started.workspaceError === undefined ? {} : { workspaceError: started.workspaceError }),
+    ...(started.worktree === undefined ? {} : { worktree: started.worktree }),
   }
 }

@@ -8,8 +8,8 @@
  * - who manages a session is K1c `ManagedState`'s alone (the caller's `onCreated`); this port keeps
  *   no managed, watch or audit state.
  *
- * start runs create (with the caller's preset, if any) -> title -> model (when the caller named one)
- * -> onCreated -> first delivery.
+ * start runs the worktree (when the caller named one) -> create (with the caller's preset, if any) -> title -> model (when
+ * the caller named one) -> into the worktree -> onCreated -> first delivery.
  * It never creates a folder: `placeOf` (folder.js) resolves the folder to an existing workspace or
  * an existing absolute directory before this port is called.
  *
@@ -383,7 +383,7 @@ export function createSessionPort(ctx, options) {
    * then, and reports the outcome itself. A failed first delivery still answers the sessionId
    * (logged): the session exists.
    */
-  async function start({ target, title, model, reasoningEffort, preset, message, attachments: hostRefs = [], onCreated }) {
+  async function start({ target, title, model, reasoningEffort, preset, message, attachments: hostRefs = [], worktree, onCreated }) {
     // Bounded first: an oversized first message creates no session.
     boundMessage(message, readLimits())
     // Validate the model before anything is created, so a refused choice leaves no session behind.
@@ -395,9 +395,12 @@ export function createSessionPort(ctx, options) {
     const agentPreset = await checkedPreset(ctx, preset)
     // Consume hostRefs only after the model and preset checks: a refusal keeps the refs usable.
     const attachments = await attachmentsOf(hostRefs)
+    // Before the session: a repository that refuses one leaves no session behind.
+    const place = await worktree?.open()
     const created = await createSession(target, agentPreset)
     const named = nameSession(created.sessionId, title)
     if (selection !== undefined) await applySessionModel(ctx, created.sessionId, selection)
+    if (place !== undefined) await worktree.enter(created.sessionId, place)
     await onCreated(created.sessionId)
     let running = false
     try {
@@ -410,6 +413,7 @@ export function createSessionPort(ctx, options) {
       running,
       ...(named.titleError === undefined ? {} : { titleError: named.titleError }),
       ...(created.workspaceError === undefined ? {} : { workspaceError: created.workspaceError }),
+      ...(place === undefined ? {} : { worktree: place }),
     }
   }
 

@@ -259,3 +259,16 @@ export const LOG = Object.freeze({
   /** `logger.info(highRiskAllowed, sessionId, toolName, requestId, principalKey, reason)` (permissions.js `auditHighRisk`). */
   highRiskAllowed: 'domain: high-risk call allowed by its manager: session %s, tool %s, request %s, manager %s, reason: %s',
 })
+
+/** Worktrees (worktrees.js). */
+export const WORKTREES = Object.freeze({
+  text: Object.freeze({
+    notOpened: (reason) => `The folder's repository has no worktree for this, so nothing was started: ${reason}.`,
+    notClosed: (reason) => `The worktree could not be ended: ${reason}.`,
+    notEntered: 'DSH could not move the new session into its worktree, so it was given no work and was archived.',
+  }),
+  log: Object.freeze({
+    notEntered: 'session %s could not enter its worktree (%s)',
+    noGrant: 'commits in a worktree will ask for approval: DSH has no dsh-sandbox-policy-git (%s)',
+  }),
+})

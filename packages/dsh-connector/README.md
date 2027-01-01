@@ -92,7 +92,7 @@ A token that was first used on the approval page cannot be used this way: create
 
 | Group | Tools |
 | --- | --- |
-| Sessions | `sessions_list`, `session_start`, `session_message`, `session_redirect`, `session_stop`, `session_read`, `session_release` |
+| Sessions | `sessions_list`, `session_start`, `session_message`, `session_redirect`, `session_stop`, `session_read`, `session_release`, `worktree_close` |
 | What a session can start with | `workspaces_list`, `workspace_create`, `models_list`, `presets_list` |
 | Requests | `approvals_list`, `approval_answer`, `question_answer`, `prompts_list`, `prompt_answer` |
 | Standing grants | `grants_list`, `grant_revoke` |

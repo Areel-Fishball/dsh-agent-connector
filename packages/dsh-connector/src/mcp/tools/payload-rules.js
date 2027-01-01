@@ -14,6 +14,7 @@
  * bound already and carry none.
  */
 import { APPROVAL_DECISION, GRANT_KIND, IMAGE_MEDIA, IMAGE_TYPES, PAYLOAD_LIMITS, REFUSAL, TOOL } from '../../../mcp-schema/index.js'
+import { WORKTREE } from '../../domain/worktree.js'
 import { expectedLine } from '../../schema-value/arguments.js'
 
 /** A refusal raised by a rule; caught once in `payloadRefusal`. */
@@ -34,7 +35,7 @@ const FIELD = Object.freeze({
   assignmentId: 'assignmentId', turnSeq: 'turnSeq', approvalId: 'approvalId', offerId: 'offerId', questionId: 'questionId',
   answers: 'answers', id: 'id', selected: 'selected', approve: 'approve', feedback: 'feedback', promptId: 'promptId',
   grantId: 'grantId', transferId: 'transferId', name: 'name', total: 'total', mediaType: 'mediaType', chunks: 'chunks',
-  attachmentId: 'attachmentId',
+  attachmentId: 'attachmentId', worktree: 'worktree', repository: 'repository', message: 'message',
 })
 
 /**
@@ -51,6 +52,7 @@ const RULE_TEXT = Object.freeze({
   nonNegativeInteger: (field) => expectedLine(field, 'a whole number 0 or more'),
   name: (field) => expectedLine(field, "a file name without '/', '\\', '://' or NUL"),
   imageType: (field, types) => expectedLine(field, `one of ${JSON.stringify(types)} for an image`),
+  worktree: (field) => expectedLine(field, 'letters, digits, _ and -, up to 80, the first a letter or a digit'),
   item: (field, index) => `${field}[${index}]`,
   property: (field, key) => `${field}.${key}`,
 })
@@ -153,6 +155,8 @@ function attachmentPut(args) {
   if (args.chunks.length < ATTACHMENT_MIN.chunks) invalid(RULE_TEXT.atLeast(FIELD.chunks, ATTACHMENT_MIN.chunks))
 }
 
+const worktreeName = (name) => { if (!WORKTREE.name.test(name)) invalid(RULE_TEXT.worktree(FIELD.worktree)) }
+
 /** One rule per tool; a tool absent here has nothing the schema leaves unchecked. */
 const RULES = Object.freeze({
   [TOOL.sessionsList]: (args) => {
@@ -165,8 +169,10 @@ const RULES = Object.freeze({
     if (has(args, FIELD.model)) nonEmpty(args.model, FIELD.model)
     if (has(args, FIELD.reasoningEffort)) nonEmpty(args.reasoningEffort, FIELD.reasoningEffort)
     if (has(args, FIELD.preset)) nonEmpty(args.preset, FIELD.preset)
+    if (has(args, FIELD.worktree)) worktreeName(args.worktree)
     attachments(args.attachments)
   },
+  [TOOL.worktreeClose]: (args) => { nonEmpty(args.repository, FIELD.repository); worktreeName(args.worktree); nonEmpty(args.message, FIELD.message) },
   [TOOL.sessionMessage]: delivery,
   [TOOL.sessionRedirect]: delivery,
   [TOOL.sessionStop]: (args) => nonEmpty(args.sessionId, FIELD.sessionId),

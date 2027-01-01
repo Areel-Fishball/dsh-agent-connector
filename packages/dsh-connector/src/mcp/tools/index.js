@@ -43,6 +43,7 @@
  *   - `domain.attachments`: `put(args) → {hostRef, expiresAt}`, `read({sessionId, attachmentId})`;
  *   - `domain.workspaces`: `list() → Promise<WorkspaceSummary[]>` (every registered workspace);
  *     `create({path}) → Promise<{workspace, created}>` (DSH's own create, inside the DSH workspace folder only);
+ *   - `domain.worktrees`: `close({repository, worktree, merge, message}) → Promise<{state, reason?, branch?, into?, path?}>` (WORKTREES);
  *   - `domain.models`: `list() → Promise<{models, defaultModel, unavailableProviders}>` (DSH's live
  *     catalog; an unreadable catalog throws `RefusalError(feature-off)`) (DISCOVERY-TOOLS);
  *   - `domain.presets`: `list() → Promise<PresetSummary[]>` (DSH's agent presets; [] without a

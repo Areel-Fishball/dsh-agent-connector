@@ -115,6 +115,8 @@ export const OPTIONAL_SERVICE = Object.freeze({
   agentPresets: 'agentPresets',
   /** DSH's workspace commands (dsh-api-workspace-controller, a dsh-web-app row): workspace_create calls its `create` and reads its first-use folder config (src/domain/dsh-workspace.js). */
   workspaceController: 'workspaceController',
+  /** DSH's working directories (a dsh-base row): a session that starts in a worktree is moved there (src/domain/worktrees.js). */
+  workingDirectory: 'workingDirectory',
 })
 
 /**

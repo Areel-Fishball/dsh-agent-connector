@@ -78,6 +78,12 @@ export const sessionSummary = () => object({
  * session_start's `folder` takes; `path` is the registry's canonical absolute directory, and
  * `available` is false while that directory is gone (session_start then refuses the id).
  */
+/**
+ * WORKTREES: the worktree a session works in. `repository`: what worktree_close takes; `path`: the worktree, `folder` the session's own directory in it;
+ * `from`: the branch its work goes back to, absent when it was made from none; `uncommitted`: how many changes of the named checkout are in no commit, so not in the worktree.
+ */
+export const worktreeSummary = () => object({ repository: string(), path: string(), folder: string(), branch: string(), created: boolean(), uncommitted: integer() }, { from: string() })
+export const WORKTREE_STATES = Object.freeze(['merged', 'nothing', 'kept', 'gone'])
 export const workspaceSummary = () => object({ workspaceId: string(), title: string(), path: string(), available: boolean() })
 
 /** `<provider>/<model>`: the exact string session_start's `model` takes. */
