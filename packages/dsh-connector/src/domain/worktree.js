@@ -318,7 +318,8 @@ async function removeFolder(repository, path, { worktree, links }) {
 
 /**
  * Ends the worktree `name`: what is uncommitted is committed to its branch, its work goes into the branch it came from (only with
- * `merge`), its folder is removed, and so is its branch once all of it is in the other one.
+ * `merge`), its folder is removed, and so is its branch once all of it is in the other one. One ended without `merge` can be ended
+ * again with it.
  * @param {{repository: string, name: string, merge: boolean, message: string}} close `repository`: as `openWorktree` answered it
  * @returns {Promise<{state: string, reason?: string, branch?: string, into?: string, path?: string, left?: {names: string[], more: number}}>} `state` (`WORKTREE.state`): `merged`; `nothing`, it
  *   held no work of its own; `kept`, its work is on `branch` and not in `into`, with the `reason` when a merge was asked for; `gone`, there
@@ -335,36 +336,42 @@ export async function closeWorktree({ repository, name, merge, message }) {
     const branch = HEADS + short
     const all = await checkoutsOf(git)
     const own = all.find(isOwn(name))
-    const open = own !== undefined && await isCheckout(own.path)
+    let open = own !== undefined && await isCheckout(own.path)
     if (!await git.is('show-ref', '--verify', '--quiet', branch)) return Object.freeze(open ? { state: STATE.kept, reason: KEPT.switched, path: own.path } : { state: STATE.gone })
     const stays = (reason, more) => Object.freeze({ state: STATE.kept, ...(reason === undefined ? {} : { reason }), branch: short, ...more })
-    let worktree
-    let links = []
-    if (open) {
-      if (own.branch !== branch) return stays(KEPT.switched, { path: own.path })
-      worktree = await fill(own.path)
-      const rest = await commitRest(worktree, message)
-      if (rest !== undefined) return stays(rest, { path: own.path })
-      links = await linksIn(worktree, own.path)
-    }
     const upstream = (await git.tell('for-each-ref', '--format=%(upstream)', branch)).trim()
     const into = upstream.startsWith(HEADS) && await git.is('show-ref', '--verify', '--quiet', upstream) ? upstream : undefined
     const isIn = () => git.is('merge-base', '--is-ancestor', branch, into ?? 'HEAD')
+    let worktree
+    let links = []
+    let path = own?.path
+    if (merge && !open && into !== undefined && !await isIn() && !await git.is('merge-base', '--is-ancestor', into, branch)) {
+      // Ended before without a merge. Two branches are merged in the worktree, never in a checkout of the owner's, so it is made again.
+      path ??= join(await poolIn(all[0].bare || !await isCheckout(all[0].path) ? repository : all[0].path), name)
+      if ((await there(path))?.isSymbolicLink()) throw new WorktreeError(WORKTREE.text.linked(path))
+      await git.tell('worktree', 'add', '--no-checkout', ...(own === undefined ? [] : ['--force']), path, short)
+      open = true
+    }
+    if (open) {
+      if (own !== undefined && own.branch !== branch) return stays(KEPT.switched, { path: own.path })
+      worktree = await fill(path)
+      const rest = await commitRest(worktree, message)
+      if (rest !== undefined) return stays(rest, { path })
+      links = await linksIn(worktree, path)
+    }
     const had = !await isIn()
     /** A commit that only a repository inside the worktree holds: the other branch would point at nothing. */
     const isLoose = async ({ at, commit }) => (await git.ask('rev-parse', '--quiet', '--verify', `${into}:${at}`)).out.trim() !== commit
     let reason
     if (had && merge) {
-      // Without its folder there is nowhere to merge but a checkout of the owner's, which stays untouched.
       if (into === undefined) reason = KEPT.noBranch
       else if ((await Promise.all(links.map(isLoose))).includes(true)) reason = KEPT.embedded
-      else if (worktree === undefined && !await git.is('merge-base', '--is-ancestor', into, branch)) reason = KEPT.failed
       else reason = await bringBack({ git, worktree, branch, into, all, message: `Merge ${short}: ${message}` })
     }
-    const { removed, left } = own === undefined ? { removed: true } : await removeFolder(repository, own.path, { worktree, links })
+    const { removed, left } = path === undefined ? { removed: true } : await removeFolder(repository, path, { worktree, links })
     const done = await isIn()
     if (done && removed) await git.ask('branch', '-D', short)
-    const more = { ...(into === undefined ? {} : { into: into.slice(HEADS.length) }), ...(removed ? {} : { path: own.path }), ...(left === undefined ? {} : { left }) }
+    const more = { ...(into === undefined ? {} : { into: into.slice(HEADS.length) }), ...(removed ? {} : { path }), ...(left === undefined ? {} : { left }) }
     if (!done) return stays(reason, more)
     return Object.freeze({ state: had ? STATE.merged : STATE.nothing, ...(removed ? {} : { branch: short }), ...more })
   })

@@ -401,6 +401,21 @@ export function registerWorktreeCases(version) {
       else assert.equal(w.has('n0.log'), true, name)
     }
   })
+  row(8, 'ended without a merge, merged later (DT)', 'the branch goes in as if it had been merged at once, also when the other branch moved on; a conflict leaves the branch and no folder; then it is gone', async (t) => {
+    for (const [moved, expected] of [[undefined, 'merged'], ['b.txt', 'merged'], ['a.txt', 'kept']]) {
+      const r = repo(t)
+      const { w } = await opened(r)
+      w.write('a.txt', WORK)
+      assert.equal((await close(r, { merge: false })).state, 'kept')
+      assert.equal(r.has(path.join(POOL, 't1')), false)
+      if (moved !== undefined) { r.write(moved, 'theirs\n'); r.commit('theirs') }
+      const before = r.owners()
+      const closed = await close(r)
+      assert.deepEqual([closed.state, closed.reason, closed.path], [expected, expected === 'kept' ? 'conflict' : undefined, undefined], moved)
+      if (expected === 'merged') { assert.equal(r.read('a.txt'), WORK); isGone(r); assert.equal((await close(r)).state, 'gone') }
+      else { assert.deepEqual(r.owners(), before); assert.equal(r.on('fishball/t1', 'a.txt'), WORK); assert.equal(r.has(path.join(POOL, 't1')), false) }
+    }
+  })
   row(11, 'a submodule (DT)', 'not filled: merged and the folder goes; filled: merged and the folder stays; moved to a commit of its own: kept / embedded', async (t) => {
     const source = repo(t)
     const r = repo(t)

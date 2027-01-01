@@ -753,7 +753,8 @@ task share one. The caller names it; the connector makes it, because it runs whe
   the folder itself. `uncommitted` counts the named checkout's changes that are in no commit, and so not in the worktree.
 - **`worktree_close({repository, worktree, merge, message})`** → `{state, reason?, branch?, into?, path?, left?}`. What is uncommitted is
   committed to the branch with `message`. With `merge` the branch goes into `from`, on this computer only: a fast-forward, or a merge
-  that was made in the worktree without a conflict. Then the folder is removed, and the branch too once `into` has all of it. A folder
+  that was made in the worktree without a conflict. Then the folder is removed, and the branch too once `into` has all of it. One ended without `merge` can be
+  ended again with it. A folder
   that holds files Git ignores stays, whatever `state` is, unless they are what an install brings back (`node_modules`, a Python
   environment): `left` is `{names, more}`, the first ten of them and how many more, in `path`.
   `state`: `merged`, `nothing` (no work of its own), `kept` (the work is on `branch`, with the `reason` why it was not merged) or `gone`.
