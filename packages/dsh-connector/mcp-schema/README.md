@@ -751,9 +751,11 @@ task share one. The caller names it; the connector makes it, because it runs whe
 - The answer's **`worktree`** is `{repository, path, folder, branch, created, uncommitted, from?}`. It is absent when the
   repository holds nothing of the folder (no repository, no commit yet, an ignored or unknown folder): the session then works in
   the folder itself. `uncommitted` counts the named checkout's changes that are in no commit, and so not in the worktree.
-- **`worktree_close({repository, worktree, merge, message})`** → `{state, reason?, branch?, into?, path?}`. What is uncommitted is
+- **`worktree_close({repository, worktree, merge, message})`** → `{state, reason?, branch?, into?, path?, left?}`. What is uncommitted is
   committed to the branch with `message`. With `merge` the branch goes into `from`, on this computer only: a fast-forward, or a merge
-  that was made in the worktree without a conflict. Then the folder is removed, and the branch too once `into` has all of it.
+  that was made in the worktree without a conflict. Then the folder is removed, and the branch too once `into` has all of it. A folder
+  that holds files Git ignores stays, whatever `state` is, unless they are what an install brings back (`node_modules`, a Python
+  environment): `left` is `{names, more}`, the first ten of them and how many more, in `path`.
   `state`: `merged`, `nothing` (no work of its own), `kept` (the work is on `branch`, with the `reason` why it was not merged) or `gone`.
   `reason`: `switched`, `unresolved`, `embedded`, `uncommitted` (these four leave the folder, `path`), `no-branch`, `conflict`, `checkout`
   (the checkout that has `into` open has changes of its own there), `filter`, `failed`.

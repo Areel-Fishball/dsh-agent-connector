@@ -370,6 +370,37 @@ export function registerWorktreeCases(version) {
       assert.deepEqual([w.git('rev-parse', 'HEAD').trim(), w.read('a.txt'), w.read('left.txt')], [head, WORK, WORK])
     })
   }
+  for (const [kind, merge, work, expected] of [
+    ['accepted, with other work', true, true, 'merged'], ['accepted, nothing else', true, false, 'nothing'],
+    ['dropped, with other work', false, true, 'kept'], ['dropped, nothing else', false, false, 'nothing'],
+  ]) {
+    row(11, `files that Git ignores, ${kind}`, `${expected}: the folder stays with them and the answer names them; what an install brings back is not named`, async (t) => {
+      const r = repo(t, { 'a.txt': 'base\n', '.gitignore': 'dist/\n*.log\nnode_modules\nvendor/\n' })
+      const { w } = await opened(r)
+      for (const file of ['dist/app.dmg', 'deep/run.log', 'node_modules/x/index.js']) w.write(file, WORK)
+      fs.mkdirSync(w.at('vendor/nested'), { recursive: true })
+      const nested = repository(w.at('vendor/nested'), {}); nested.write('first.txt', WORK); nested.commit('nested')
+      if (work) w.write('new.txt', WORK)
+      const closed = await close(r, { merge })
+      assert.deepEqual([closed.state, closed.path, closed.left], [expected, w.dir, { names: closed.left?.names, more: 0 }])
+      assert.deepEqual([...closed.left.names].sort(), ['deep/run.log', 'dist/', 'vendor/'])
+      assert.deepEqual([w.read('dist/app.dmg'), w.read('deep/run.log'), nested.read('first.txt')], [WORK, WORK, WORK])
+      assert.equal(r.has('new.txt'), work && merge)
+      assert.equal(w.status(), '')
+    })
+  }
+  row(11, 'files that Git ignores, how many (BVA)', 'only what an install brings back: the folder goes; ten are named, an eleventh is counted', async (t) => {
+    const r = repo(t, { 'a.txt': 'base\n', '.gitignore': '*.log\nnode_modules/\n.venv/\n' })
+    for (const [name, count, expected] of [['t0', 0, undefined], ['t10', 10, [10, 0]], ['t11', 11, [10, 1]]]) {
+      const { w } = await opened(r, name)
+      w.write('packages/p/node_modules/x/index.js', WORK); w.write('.venv/bin/python', WORK)
+      for (let index = 0; index < count; index += 1) w.write(`n${index}.log`, WORK)
+      const { left } = await close(r, { name })
+      assert.deepEqual(left && [left.names.length, left.more], expected, name)
+      if (expected === undefined) isGone(r, name)
+      else assert.equal(w.has('n0.log'), true, name)
+    }
+  })
   row(11, 'a submodule (DT)', 'not filled: merged and the folder goes; filled: merged and the folder stays; moved to a commit of its own: kept / embedded', async (t) => {
     const source = repo(t)
     const r = repo(t)

@@ -12,7 +12,8 @@
  * to a file with a filter is never committed or brought back here.
  *
  * No work is lost: what is not committed is committed to the worktree's branch before its folder goes, and the branch goes only
- * once all of it is in the branch it came from. What Git ignores goes with the folder, also a repository in an ignored folder.
+ * once all of it is in the branch it came from. What Git ignores is in no commit, so a folder that holds more of it than an
+ * install brings back (`WORKTREE.installed`) stays.
  */
 import { execFile } from 'node:child_process'
 import { lstat, mkdir, realpath, writeFile } from 'node:fs/promises'
@@ -49,6 +50,10 @@ export const WORKTREE = Object.freeze({
   retry: Object.freeze({ times: 20, afterMs: 250 }),
   outputBytes: 64 * 1024 * 1024,
   messageChars: 300,
+  /** Ignored folders that an install or a run makes again: they alone keep no folder. */
+  installed: Object.freeze(['node_modules', '.venv', 'venv', '__pycache__', '.DS_Store']),
+  /** How many of the ignored files that keep a folder are named. */
+  leftNames: 10,
   text: Object.freeze({
     name: 'not a name for a worktree',
     tooOld: 'this Git is older than 2.31',
@@ -290,21 +295,35 @@ async function bringBack({ git, worktree, branch, into, all, message }) {
   return await theirs.is('merge', '--quiet', '--ff-only', '--no-squash', '--no-autostash', '--no-overwrite-ignore', after) ? undefined : KEPT.checkout
 }
 
-/** Removes the worktree's folder, whose changes are all committed; not while a repository of its own is in it. */
-async function removeFolder(repository, path, { open, links }) {
-  if (links.length > 0) return false
-  const git = await gitIn(repository, ...(open ? [path] : []))
+/** What the worktree holds that no commit does, because Git ignores it, beside what an install brings back; undefined when Git cannot tell. */
+async function ignoredIn(worktree) {
+  const { code, out } = await worktree.ask('status', '--porcelain', '-z', '--no-renames', '--ignored=matching')
+  if (code !== 0) return undefined
+  return out.split('\0').filter((line) => line.startsWith('!! ')).map((line) => line.slice(3)).filter((path) => !WORKTREE.installed.includes(path.replace(/\/$/, '').split('/').at(-1)))
+}
+
+/**
+ * Removes the worktree's folder, whose changes are all committed; not while a repository or an ignored file of its own is in it.
+ * `worktree`: Git there, undefined when the folder is gone. Answers `{removed, left?}`, `left` the ignored files that keep it.
+ */
+async function removeFolder(repository, path, { worktree, links }) {
+  const ignored = worktree === undefined ? [] : await ignoredIn(worktree)
+  if (ignored === undefined) return { removed: false }
+  if (ignored.length > 0) return { removed: false, left: Object.freeze({ names: Object.freeze(ignored.slice(0, WORKTREE.leftNames)), more: Math.max(0, ignored.length - WORKTREE.leftNames) }) }
+  if (links.length > 0) return { removed: false }
+  const git = await gitIn(repository, ...(worktree === undefined ? [] : [path]))
   // Git takes none with a submodule without force, also when the submodule's folder is empty.
-  return await git.is('worktree', 'remove', path) || (open && (await (await gitAt(path)).tell('status', '--porcelain')) === '' && git.is('worktree', 'remove', '--force', path))
+  return { removed: await git.is('worktree', 'remove', path) || (worktree !== undefined && (await worktree.ask('status', '--porcelain')).out === '' && await git.is('worktree', 'remove', '--force', path)) }
 }
 
 /**
  * Ends the worktree `name`: what is uncommitted is committed to its branch, its work goes into the branch it came from (only with
  * `merge`), its folder is removed, and so is its branch once all of it is in the other one.
  * @param {{repository: string, name: string, merge: boolean, message: string}} close `repository`: as `openWorktree` answered it
- * @returns {Promise<{state: string, reason?: string, branch?: string, into?: string, path?: string}>} `state` (`WORKTREE.state`): `merged`; `nothing`, it
+ * @returns {Promise<{state: string, reason?: string, branch?: string, into?: string, path?: string, left?: {names: string[], more: number}}>} `state` (`WORKTREE.state`): `merged`; `nothing`, it
  *   held no work of its own; `kept`, its work is on `branch` and not in `into`, with the `reason` when a merge was asked for; `gone`, there
- *   is no such worktree. `branch` and `path` name what is still there.
+ *   is no such worktree. `branch` and `path` name what is still there; `left`: what keeps the folder, files that Git ignores
+ *   (a folder ends with `/`), the first of them and how many more.
  * @throws {WorktreeError} the repository cannot be read
  */
 export async function closeWorktree({ repository, name, merge, message }) {
@@ -342,10 +361,10 @@ export async function closeWorktree({ repository, name, merge, message }) {
       else if (worktree === undefined && !await git.is('merge-base', '--is-ancestor', into, branch)) reason = KEPT.failed
       else reason = await bringBack({ git, worktree, branch, into, all, message: `Merge ${short}: ${message}` })
     }
-    const removed = own === undefined || await removeFolder(repository, own.path, { open, links })
+    const { removed, left } = own === undefined ? { removed: true } : await removeFolder(repository, own.path, { worktree, links })
     const done = await isIn()
     if (done && removed) await git.ask('branch', '-D', short)
-    const more = { ...(into === undefined ? {} : { into: into.slice(HEADS.length) }), ...(removed ? {} : { path: own.path }) }
+    const more = { ...(into === undefined ? {} : { into: into.slice(HEADS.length) }), ...(removed ? {} : { path: own.path }), ...(left === undefined ? {} : { left }) }
     if (!done) return stays(reason, more)
     return Object.freeze({ state: had ? STATE.merged : STATE.nothing, ...(removed ? {} : { branch: short }), ...more })
   })
