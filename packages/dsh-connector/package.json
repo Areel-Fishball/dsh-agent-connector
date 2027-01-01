@@ -58,6 +58,7 @@
   "//peerDependencies": "Host packages are resolved from the running DSH installation (verified in spike S8). '*' because engines.dsh is the real compatibility gate.",
   "peerDependencies": {
     "@deepseek-ai/dsh-agent": "*",
+    "@deepseek-ai/dsh-app-boot": "*",
     "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-sandbox-policy-git": "*",
     "@deepseek-ai/dsh-scope": "*",

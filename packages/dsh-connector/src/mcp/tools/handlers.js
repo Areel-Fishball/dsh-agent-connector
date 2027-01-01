@@ -31,7 +31,7 @@ const unwrapped = (result) => result.structuredContent
  * @returns {Readonly<Record<string, (args: object, call: {caller: object}) => Promise<object>>>}
  */
 export function createHandlers({ pairs, mailbox, managed, manageWork, checkCurrentTurn, domain, now, logger }, access, offers) {
-  const { sessions, interactions, attachments, models, workspaces, worktrees, presets } = domain
+  const { sessions, interactions, attachments, models, workspaces, worktrees, presets, agents } = domain
 
   /**
    * Runs `body(args, caller, root, admit)` once the session table (sessions.js) allows it. `admit()`
@@ -90,6 +90,9 @@ export function createHandlers({ pairs, mailbox, managed, manageWork, checkCurre
     [TOOL.workspaceCreate]: async (args) => ok(await workspaces.create(args)),
     [TOOL.modelsList]: async () => ok(await models.list()),
     [TOOL.presetsList]: async () => ok({ presets: await presets.list() }),
+    [TOOL.agentsList]: async () => ok(await agents.list()),
+    // Fixed name and version, so it takes none (external-agents/plugin.js).
+    [TOOL.agentsInstall]: async () => ok(await agents.install()),
     // The start and its manage are start.js's.
     [TOOL.sessionStart]: (args, { caller }) => startManaged(
       { sessions, managed, logger, manage: manageWork === undefined ? undefined : (sessionId) => manageWork(sessionId, caller) },

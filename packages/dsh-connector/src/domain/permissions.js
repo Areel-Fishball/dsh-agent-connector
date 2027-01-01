@@ -137,9 +137,10 @@ export function createPermissions(ctx, { routing, managerOf, grants, gate, wordi
   /** The descriptor one offer carries (K1 `descriptor`, timer-free). */
   const descriptorOf = (request, title) => Object.freeze({
     approvalId: request.id, offerId: request.offerId, kind: APPROVAL_KIND.approval, prompt: SUMMARY.permission(request.toolName),
-    choices: [...ANSWER_DECISIONS], title, at: request.at, toolName: request.toolName, callId: request.callId ?? null,
+    choices: request.choices, title, at: request.at, toolName: request.toolName, callId: request.callId ?? null,
     reason: request.reason, quotes: [], arguments: request.args.text, argumentsStatus: request.args.status,
     ...(request.assessment.mode === undefined ? {} : { sandboxMode: request.assessment.mode }), assessment: request.assessment,
+    ...(request.external === undefined ? {} : { agent: request.external }),
   })
 
   /**
@@ -218,22 +219,28 @@ export function createPermissions(ctx, { routing, managerOf, grants, gate, wordi
     }
     const assessment = call.assess()
     if (riskOf(assessment) === RISK.low && grants.cover(sessionId, req.toolName, args.value) !== undefined) return APPROVAL.outcome.allowedOnce
-    let resolve
-    const answered = new Promise((settle) => { resolve = settle })
-    const request = { ...call, assessment, session: req.agent.session, at: now(), reason: typeof req.reason === 'string' ? req.reason : '', resolve }
-    const onAbort = () => {
-      if (end(request.id, { cancelled: true })) void routing.withdraw(request.offerId).catch(warn(LOG.withdrawFailed))
-    }
-    req.signal?.addEventListener('abort', onAbort, { once: true })
-    await offer(request)
-    if (req.signal?.aborted) onAbort()
-    const result = await answered
-    req.signal?.removeEventListener('abort', onAbort)
+    const result = await wait({ ...call, assessment, session: req.agent.session, reason: req.reason, choices: [...ANSWER_DECISIONS] }, req.signal)
     if (result.cancelled) return APPROVAL.outcome.cancelled
     if (result.call !== undefined) return result.call
     // Released, revoked, a failed offer or the connector closing (`toUser`): the session is no
     // longer managed, so the user's stock prompt answers the call. Its offer already left the ledger.
     return gate.show(via, call)
+  }
+
+  /** Offers one request and waits: `{call: <DSH outcome>}`, `{cancelled: true}` once `signal` ends it, or `{toUser: true}`. */
+  async function wait(asked, signal) {
+    let resolve
+    const answered = new Promise((settle) => { resolve = settle })
+    const request = { ...asked, at: now(), reason: typeof asked.reason === 'string' ? asked.reason : '', resolve }
+    const onAbort = () => {
+      if (end(request.id, { cancelled: true })) void routing.withdraw(request.offerId).catch(warn(LOG.withdrawFailed))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    await offer(request)
+    if (signal?.aborted) onAbort()
+    const result = await answered
+    signal?.removeEventListener('abort', onAbort)
+    return result
   }
 
   /**
@@ -259,7 +266,8 @@ export function createPermissions(ctx, { routing, managerOf, grants, gate, wordi
       reoffer(request.session)
       throw error
     } finally { request.settling = false }
-    if (decision === APPROVAL_DECISION.reject) wording.reject(request.sessionId, request.callId, request.toolName, reason)
+    // An outside agent's call has no result in DSH that could carry the reason.
+    if (decision === APPROVAL_DECISION.reject && request.external === undefined) wording.reject(request.sessionId, request.callId, request.toolName, reason)
     end(request.id, { call: FINAL[decision].call })
     return true
   }
@@ -271,6 +279,17 @@ export function createPermissions(ctx, { routing, managerOf, grants, gate, wordi
 
   return Object.freeze({
     /**
+     * One call of an outside agent (external-agents/requests.js), which never passes DSH's own approval: offered to the session's
+     * manager as any other, but for a grant, which would cover calls that nobody of DSH's sees.
+     * @param request.external - the agent's id, told in the descriptor; `canAllow`: false where the agent offers no way to allow this call alone
+     * @returns {Promise<string | undefined>} a DSH outcome (allowed-once, rejected), or undefined when nobody manages the session any more
+     */
+    async ask({ signal, canAllow, ...call }) {
+      const choices = [...(canAllow ? [APPROVAL_DECISION.allow] : []), APPROVAL_DECISION.reject]
+      return (await wait({ ...call, choices }, signal)).call
+    },
+
+    /**
      * The domain half of `approval_answer` (the core tools already checked the offer's holder and
      * id, and the payload rules). `principalKey` is the answering holder, whose grant it becomes.
      * A refusal leaves the offer live.
@@ -280,7 +299,7 @@ export function createPermissions(ctx, { routing, managerOf, grants, gate, wordi
       const request = live.get(approvalId)
       if (request === undefined) return refused(REFUSAL.expired)
       const { decision, risk, reason } = answer
-      if (decision === APPROVAL_DECISION.ask) return refused(REFUSAL.invalidDecision)
+      if (!request.choices.includes(decision)) return refused(REFUSAL.invalidDecision)
       const broken = decisionRuleBroken(decision, risk, reason, request.args.status, request.assessment)
       if (broken !== undefined) return refused(broken)
       const recorded = decision === APPROVAL_DECISION.reject ? risk : riskOf(request.assessment)

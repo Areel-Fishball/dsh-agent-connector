@@ -226,7 +226,7 @@ function wordAt(command, start) {
 }
 
 /** The programs of a shell command, each with its words and redirects, and whether anything beyond such a list was found. */
-function splitCommand(command) {
+export function splitCommand(command) {
   const programs = [{ words: [], redirects: [] }]
   let simple = true
   let heredoc

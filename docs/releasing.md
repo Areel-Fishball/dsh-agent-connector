@@ -15,7 +15,8 @@ it is red and says "raise the version", because the change would reach nobody.
    this repository), `packages/dsh-connector-test-helpers/package.json` and `test-support/package.json`, then run
    `npm install --package-lock-only --ignore-scripts --legacy-peer-deps`.
 3. `npm run test:all`, with `DSH_TEST_MATRIX` naming the supported DSH versions, and try the tarball of the run on `staging`.
-4. Merge `staging` into `main` once and push.
+4. `npm run test:external-agents` (below). The run on `staging` does the same.
+5. Merge `staging` into `main` once and push.
 
 `x.y.z` goes out under the dist-tag `latest`, `x.y.z-alpha.n` under `alpha` and any other prerelease under `next`. The run stops before
 anything is out when the manifests or `package-lock.json` name different versions, when the version is older than npm's `latest`,
@@ -23,6 +24,18 @@ or when the tarball does not name this repository. On `staging`, "raise the vers
 
 `dsh-fishball-bundle` depends on this package with a caret range, so its users get a new minor or patch version by themselves,
 and a change it needs is published here first.
+
+## dsh-ntr
+
+`agents_install` puts the third-party plugin dsh-ntr into a DSH, and only in the version that was tested with that DSH: the table `PLUGIN.tested`
+in `packages/dsh-connector/src/external-agents/constants.js`. `npm run test:external-agents` takes each pair of it through the real packages with a
+stand-in agent: install, choose the agent, first message, approval, question, stop, the end that wakes the manager, and a restart that keeps it all. Nothing is published
+while a pair fails.
+
+- **A new DSH version** has no entry, so its users are offered no install until one is added: add the DSH to `RELEASE_MATRIX`
+  (`packages/dsh-connector-test-helpers/src/constants.mjs`) and to the table, and run the command.
+- **A new dsh-ntr version** is taken by changing the entry and running the command. Users who have the old one are then offered the update.
+- A plugin that is installed already is never removed, lowered or changed by a release. A pair that fails is mended or taken out of the table.
 
 ## When a run stops
 

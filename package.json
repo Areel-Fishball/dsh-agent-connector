@@ -15,6 +15,7 @@
   "scripts": {
     "test": "node scripts/test.mjs dsh-agent-connector",
     "test:all": "node scripts/test.mjs --all",
+    "test:external-agents": "node scripts/test-external-agents.mjs",
     "pack": "node scripts/pack.mjs",
     "pack:check": "node scripts/pack.mjs --check"
   },

@@ -21,6 +21,7 @@ import { createQuestions } from '../domain/questions.js'
 import { folderOf, placeOf } from '../domain/folder.js'
 import { createWorktrees, grantGitDirectory, keepOutOfCheckout } from '../domain/worktrees.js'
 import { createDiscovery } from '../domain/discovery.js'
+import { openExternalAgents } from '../external-agents/index.js'
 import { createSessionPort } from '../domain/session-port.js'
 import { createSessionTools } from '../domain/session-tools.js'
 import { createWording } from '../domain/wording.js'
@@ -46,7 +47,7 @@ const refused = (code) => Object.freeze({ ok: false, code })
  * @param deps.routing - the routing composition
  * @param deps.stoppedByManager - the session source's mark for a stop the port makes for the manager
  * @param deps.logger - the row's logger
- * @returns `{sessions, interactions, attachments, models, workspaces, worktrees, presets, close}`
+ * @returns `{sessions, interactions, attachments, models, workspaces, worktrees, presets, agents, close}`
  */
 export async function createSessionDomain(ctx, { storageDomain, readLimits, routing, stoppedByManager, logger }) {
   const now = Date.now
@@ -87,6 +88,12 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
     const tools = createSessionTools(ctx, { routing, managed: routing.managed, readLimits, logger })
     closers.push(() => tools.close())
 
+    const agents = await openExternalAgents(ctx, { logger })
+    const requests = agents.follow({
+      managedSessions: () => [...routing.managed.managed()].map(({ sessionId }) => sessionId), managerOf, askPermission: permissions.ask, askQuestion: questions.ask, deliver,
+    })
+    closers.push(() => requests.close())
+
     const worktrees = createWorktrees(ctx, logger)
     await grantGitDirectory(ctx, logger)
     closers.push(keepOutOfCheckout(ctx, (sessionId) => managerOf(rootSessionOf(ctx, sessionId) ?? sessionId) !== undefined))
@@ -126,6 +133,7 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
           ...(args.model === undefined ? {} : { model: args.model }),
           ...(args.reasoningEffort === undefined ? {} : { reasoningEffort: args.reasoningEffort }),
           ...(args.preset === undefined ? {} : { preset: args.preset }),
+          ...(args.agent === undefined ? {} : { external: agents.forStart(args) }),
           ...(args.worktree === undefined ? {} : { worktree: { open: () => worktrees.open(directoryOf(target), args.worktree), enter: worktrees.enter } }),
           onCreated,
         })
@@ -159,6 +167,6 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
     })
 
     const { models, workspaces, presets } = createDiscovery(ctx)
-    return Object.freeze({ sessions, interactions, attachments, models, workspaces, worktrees, presets, close })
+    return Object.freeze({ sessions, interactions, attachments, models, workspaces, worktrees, presets, agents, close })
   }
 }

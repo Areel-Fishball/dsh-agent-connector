@@ -152,7 +152,7 @@ export function createQuestions(ctx, { routing, managerOf, deliver, titleOf, now
     return Object.freeze({
       approvalId: entry.id, offerId: entry.offerId, kind: APPROVAL_KIND.question, prompt: SUMMARY.question(entry.toolName),
       choices, title, at: entry.at, toolName: entry.toolName, callId: entry.callId ?? null, reason: '', quotes: [],
-      questions: entry.questions.map(offeredQuestion),
+      questions: entry.questions.map(offeredQuestion), ...(entry.external === undefined ? {} : { agent: entry.external }),
     })
   }
 
@@ -218,7 +218,7 @@ export function createQuestions(ctx, { routing, managerOf, deliver, titleOf, now
     const entry = {
       id, offerId: formatOfferId(id, OFFER_ID.firstRevision), sessionId, questions, plan, at: now(),
       toolName: plan ? QUESTION.planTool : QUESTION.askTool, timed: req.wait?.timed === true,
-      callId: req.wait?.callId ?? questions[0]?.intent?.callId ?? questionCallIdOf(req.agent.session, questions),
+      callId: req.external === undefined ? req.wait?.callId ?? questions[0]?.intent?.callId ?? questionCallIdOf(req.agent.session, questions) : undefined, external: req.external,
       settled: false,
       // offered: its offer reached a manager; handedOff: the manager no longer holds it (handOff);
       // ended: its call ended and it waits for a late answer (keepOpen); closing: that answer is being delivered.
@@ -347,6 +347,13 @@ export function createQuestions(ctx, { routing, managerOf, deliver, titleOf, now
   const dispose = ctx.on(QUESTION.waterfall, (req, next) => route(req, next), { prepend: true })
 
   return Object.freeze({
+    /**
+     * Questions of an outside agent (external-agents/requests.js), which never reach DSH's question service: offered to the session's manager as
+     * any other. Its own card is the plugin's, so nothing is passed on here, and only the manager or `signal` ends the wait.
+     * @returns the answer batch; rejects once `signal` ends it. Left open when the session leaves management, until `signal` ends it.
+     */
+    ask: ({ agent, questions, external, signal }) => route({ agent, questions, external, signal }, () => new Promise(() => {})),
+
     /**
      * The domain half of `question_answer` (the core tools already checked the offer's holder and
      * id, and the payload rules). A refusal leaves the question open.
