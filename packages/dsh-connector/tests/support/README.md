@@ -7,3 +7,5 @@
 - [manual-clock.mjs](<manual-clock.mjs>): that clock, on its own.
 - [settings-constants.mjs](<settings-constants.mjs>): its vocabulary (DSH contracts, the connector's page surfaces,
   the design's English words).
+- [git-repository.mjs](<git-repository.mjs>): real Git repositories for the worktree cases, and a handle on any checkout. Used by
+  the worktree and wire areas.

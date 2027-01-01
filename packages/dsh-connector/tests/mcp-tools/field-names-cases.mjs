@@ -95,7 +95,7 @@ export function registerFieldNameCases(sdk) {
   const row = (id, part, title, fn) => caseTest(sdk, id, part, title, fn)
 
   // Use representative live calls; the published schema separately covers the entire catalogue.
-  for (const def of TOOLS.filter(({ name }) => [TOOL.modelsList, TOOL.sessionsList, TOOL.sessionStart, TOOL.approvalAnswer].includes(name))) {
+  for (const def of TOOLS.filter(({ name }) => [TOOL.modelsList, TOOL.sessionsList, TOOL.sessionStart, TOOL.worktreeClose, TOOL.approvalAnswer].includes(name))) {
     const required = requiredOf(def)
     row(ID.ep, def.name + ' undeclared', def.name + ': an undeclared argument → invalid-arguments naming "' + UNDECLARED + ': not a declared argument"' + (required.length ? ' and each missing required field (' + required.join(', ') + ')' : '') + '; the value is not echoed', async (t) => {
       const { w, client } = await world(t, sdk)
