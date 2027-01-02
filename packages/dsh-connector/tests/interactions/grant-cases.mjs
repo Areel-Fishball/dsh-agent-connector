@@ -235,7 +235,6 @@ export function registerGrantCases(sdk) {
     row(sdk, 'GRT-10b', `BVA (${label})`, ok ? 'accepted' : `→ ${REFUSAL.limitExceeded}; nothing granted`, async (t) => {
       const { w, p, sid } = await start(t)
       const head = lowCommand('g10b')
-      // Short words: one long run would be masked as a possible secret (SPEC A8).
       const command = field === 'prefix' ? (head + FIXTURE.shortWords.repeat(n)).slice(0, n) + ' more' : head + ' run'
       const r = await asked(w, p, sid, { tool: SHELL, text: command })
       const a = field === 'prefix' ? A.grant(prefixGrant(command.slice(0, n))) : A.grant(prefixGrant(head), 'r'.repeat(n))

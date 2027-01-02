@@ -10,10 +10,10 @@
  */
 import assert from 'node:assert/strict'
 import {
-  ASKED_MODES, ATTACHED, bash, BLOCKED, DATA, DECLARES_MODE, DIR, FIELDS, HIDDEN, HIGH_COMMANDS, HIGH_TOOLS, HOST, HOST_WORKDIRS, HOSTILE, INCOMPLETE, L, LOW, LOW_OTHERWISE, MARK, MASKED, MASKED_ELSEWHERE, MASKED_ONLY, MODE, NAMED, NEVER_LOW,
-  NO_MODE, NOT_HIDDEN, NOT_HIGH, NOT_MASKED, ON_HOST, PATCH_CONTENT, PROSE, REASONS, RISK, STATUS, tool, UNDERSTOOD, UP_CALLS, UP_FOLDERS, WORKDIRS,
+  ASKED_MODES, bash, BLOCKED, DECLARES_MODE, DIR, FIELDS, HIGH_COMMANDS, HIGH_TOOLS, HOST, HOST_WORKDIRS, HOSTILE, INCOMPLETE, L, LOW, LOW_OTHERWISE, MODE, NEVER_LOW,
+  NO_MODE, NOT_HIGH, ON_HOST, PATCH_CONTENT, PROSE, REASONS, RISK, STATUS, tool, UNDERSTOOD, UP_CALLS, UP_FOLDERS, WITH_SECRET, WORKDIRS,
 } from './constants.mjs'
-import { assertAbsent, assertFields, assertHidden, assertPlain, assertShape, check, dangersOf, dangerText, maskedParts, partsOf, plainParts, rowOf, show, textOf } from './oracle.mjs'
+import { assertFields, assertShape, check, dangersOf, dangerText, rowOf, show, textOf } from './oracle.mjs'
 
 export function registerAssessCases(sdk) {
   const row = rowOf(sdk)
@@ -140,50 +140,18 @@ export function registerAssessCases(sdk) {
   for (const [part, call] of UP_CALLS) row('ASSESS-A3-UP', part, 'a name with a .. part is never inside: not low', (assessCall) => assert.notEqual(check(assessCall, call).risk, RISK.low))
   for (const [part, call] of FIELDS) row('ASSESS-A1-FIELDS', part, 'the arguments in order under their names, each text whole; a known tool\'s prose, mode and workdir are not fields', (assessCall) => {
     const a = check(assessCall, call)
-    assert.deepEqual(a.fields.flatMap(maskedParts), [])
     if (PROSE.some((name) => Object.hasOwn(call.value, name)) && !call.toolName.startsWith('mcp__')) assert.equal(show(a).includes('model prose'), false, 'model prose reached the assessment')
   })
 
-  // ---------------------------------------------------------------- A7
-  for (const [rows, blocked, title] of [[MASKED, undefined, 'not blocked'], [MASKED_ELSEWHERE, BLOCKED.hidden, 'blocked: no known place of a credential'], [MASKED_ONLY, null, 'blocked or not is not asked']]) {
-    for (const [part, command, visible, secrets, parts] of rows) row('ASSESS-A7-MASK', part, 'the credential is masked, the rest readable; high with the credential label; ' + title, (assessCall) => {
-      const a = check(assessCall, bash(command))
-      assertAbsent(a, secrets)
-      for (const text of visible) assert.ok(textOf(a).includes(text), `${text} is hidden: ${show(a.fields)}`)
-      assert.ok(a.labels.includes(L.credential), show(a.labels))
-      assert.ok(partsOf(a).some((p) => p.mark === MARK.masked))
-      if (parts !== undefined) assert.deepEqual(plainParts(a.fields.find((field) => field.name === 'command')), parts)
-      if (blocked !== null) assert.equal(a.blocked, blocked)
-    })
-  }
-  for (const [command, visible] of ATTACHED) row('ASSESS-A7-ATTACHED', show(command), 'no character of the value is visible, the rest is; not blocked', (assessCall) => {
-    const a = check(assessCall, bash(command))
-    assert.equal(textOf(a).replace(/['"\\]/g, ''), visible)
-    assert.ok(a.labels.includes(L.credential), show(a.labels))
-    assert.equal(Object.hasOwn(a, 'blocked'), false)
-  })
-  for (const command of NOT_MASKED) row('ASSESS-A7-PLAIN', show(command), 'no credential position: no masked part, no credential label', (assessCall) => {
-    const a = check(assessCall, bash(command))
-    assertPlain(a)
+  // ---------------------------------------------------------------- nothing is masked
+  for (const [part, call, risk] of WITH_SECRET) row('ASSESS-A7-SHOWN', part, `the arguments are shown as sent: ${risk}, not blocked`, (assessCall) => {
+    const a = check(assessCall, call)
+    assert.equal(a.risk, risk)
     assert.equal(a.labels.includes(L.credential), false)
-  })
-  for (const [part, value, masked, secrets, visible] of NAMED) row('ASSESS-A7-NAME', part, 'an argument named as a credential is one masked part; a nested credential is masked in its JSON', (assessCall) => {
-    const a = check(assessCall, { toolName: 'mcp__board__login', value })
-    assertAbsent(a, secrets)
-    for (const name of masked) assert.deepEqual(a.fields.find((field) => field.name === name).parts, [{ mark: MARK.masked }])
-    for (const text of visible) assert.ok(textOf(a).includes(text), `${text} is hidden: ${show(a.fields)}`)
-    assert.equal(a.labels.includes(L.credential), secrets.length > 0)
+    assert.equal(a.blocked, undefined)
   })
 
   // ---------------------------------------------------------------- A8
-  for (const [part, call, secrets] of HIDDEN) row('ASSESS-A8-HIDDEN', part, 'masked, and blocked hidden', (assessCall) => assertHidden(check(assessCall, call), secrets))
-  for (const [part, call, secrets] of DATA) row('ASSESS-A8-DATA', part, 'masked, and certainly data: not blocked', (assessCall) => {
-    const a = check(assessCall, call)
-    assertAbsent(a, secrets)
-    assert.ok(partsOf(a).some((p) => p.mark === MARK.masked))
-    assert.equal(a.blocked, undefined)
-  })
-  for (const [part, call] of NOT_HIDDEN) row('ASSESS-A8-PLAIN', part, 'no mask and not blocked', (assessCall) => assertPlain(check(assessCall, call)))
   for (const [part, status, value] of INCOMPLETE) row('ASSESS-A8-INCOMPLETE', part, 'blocked incomplete, never low; full access is still named', (assessCall) => {
     const input = { toolName: 'bash', args: { text: '{"command":"ls', status, value }, root: DIR.root, reason: '' }
     const a = assessCall({ ...input, mode: MODE.write })

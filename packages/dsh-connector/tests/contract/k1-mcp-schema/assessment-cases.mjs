@@ -11,8 +11,8 @@ const ID = 'K1-ASSESS'
 const VOCABULARY = Object.freeze({
   risk: ['low', 'high', 'unknown'],
   label: ['full-access', 'recursive-delete', 'delete', 'overwrite', 'publish', 'upload', 'system', 'credential', 'unknown'],
-  mark: ['danger', 'masked'],
-  blocked: ['incomplete', 'hidden'],
+  mark: ['danger'],
+  blocked: ['incomplete'],
 })
 const HEX = '0'.repeat(32)
 const LOW = Object.freeze({ risk: 'low', labels: [], fields: [] })
@@ -20,10 +20,11 @@ const LOW = Object.freeze({ risk: 'low', labels: [], fields: [] })
 const ASSESSMENTS = Object.freeze([
   ['low, the required members only', LOW, true],
   ['high, every member and every part', {
-    risk: 'high', labels: ['recursive-delete', 'credential', 'unknown'], mode: 'workspace-write', requestedMode: 'danger-full-access', workdir: '/work/project', blocked: 'hidden',
-    fields: [{ name: 'command', parts: [{ text: 'tool ' }, { text: 'rm -rf x', mark: 'danger' }, { mark: 'masked' }] }, { name: 'empty', parts: [] }, { name: 'note', parts: [{ text: 'x' }], extra: true }],
+    risk: 'high', labels: ['recursive-delete', 'credential', 'unknown'], mode: 'workspace-write', requestedMode: 'danger-full-access', workdir: '/work/project', blocked: 'incomplete',
+    fields: [{ name: 'command', parts: [{ text: 'tool ' }, { text: 'rm -rf x', mark: 'danger' }] }, { name: 'empty', parts: [] }, { name: 'note', parts: [{ text: 'x' }], extra: true }],
   }, true],
   ['unknown, incomplete', { risk: 'unknown', labels: ['unknown'], fields: [], blocked: 'incomplete' }, true],
+  ['a part without its text', { ...LOW, fields: [{ name: 'command', parts: [{ mark: 'danger' }] }] }, false],
   ['a risk nobody defined', { ...LOW, risk: 'medium' }, false],
   ['no object', 'low', false],
 ])

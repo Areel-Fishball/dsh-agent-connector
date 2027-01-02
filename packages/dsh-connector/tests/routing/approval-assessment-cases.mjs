@@ -6,7 +6,7 @@
  * - A10 (DT: a standing grant × what the later call adds; EP: the session's mode and directory; the byte bound);
  * - A11 (DT: an earlier connector's grant record, kind × state × whether storage deletes it; ST: start, another
  *   start, Take back and Hand over again);
- * and, from the third contract (SPEC-3), B1 (DT: a blocked request × each answer, both ways to answer), B2 (ST: the
+ * and, from the third contract (SPEC-3), B1 (EP: a request that carries a credential, both ways to answer), B2 (ST: the
  * session changes while an answer is being stored × whether storing succeeds) and B3 (an old grant before the sweep).
  */
 import assert from 'node:assert/strict'
@@ -260,13 +260,9 @@ function a11(sdk) {
 // ------------------------------------------------------------------------------------------------ SPEC-3 B1
 
 const SECRET = 'hunter2Fake'
-/** A mask may cover what this unknown program does, and holds white space, so it is blocked; curl's is certainly data. */
-const BLOCKED = `fbtest-rx-deploy --token '${SECRET} more'`
-const DATA = `curl -u u:${SECRET} https://h.example`
-const high = () => ({ ...allow(), risk: RISK.high })
+/** Each carries a credential; what it is does not stand in an answer's way. */
+const WITH_SECRET = Object.freeze([`fbtest-rx-deploy --token '${SECRET} more'`, `curl -u u:${SECRET} https://h.example`])
 const reject = () => ({ decision: APPROVAL_DECISION.reject, reason: RX.reason })
-/** Every answer that would let the call run. */
-const LETTING = Object.freeze({ 'allow, low sent': allow, 'allow, high sent': high, 'grant exact': () => grant(GRANT_KIND.exact, BLOCKED), 'grant prefix': () => grant(GRANT_KIND.prefix, BLOCKED) })
 /** The stock prompt of an unmanaged call. */
 async function promptOf(x) {
   let prompt
@@ -274,37 +270,21 @@ async function promptOf(x) {
   return prompt
 }
 function b1(sdk) {
-  row(sdk, 'APPR3-B1', `DT (approval_answer: ${Object.keys(LETTING).join('; ')}; reject)`, `each that lets it run → ${REFUSAL.argumentsIncomplete}, nothing stored or recorded, the offer live; reject then decides`, async (t) => {
+  for (const command of WITH_SECRET) row(sdk, 'APPR3-B1', `EP (approval_answer and prompt_answer: ${command})`, `shown as sent; a grant → ${REFUSAL.grantNeedsLowRisk}; an allow is accepted, recorded as high; the log never holds the secret`, async (t) => {
     const x = await managedWorld(t, sdk)
-    const r = await asked(x, S, BLOCKED)
-    assert.equal(r.offer.descriptor.assessment.blocked, 'hidden')
-    for (const [label, make] of Object.entries(LETTING)) assert.deepEqual(await answer(x, r, make()), { ok: false, code: REFUSAL.argumentsIncomplete }, label)
-    assert.ok(offerFor(x, S, BLOCKED), 'a refused answer ended the offer')
-    assert.equal(r.settled(), false)
-    assert.deepEqual([x.settlements, x.seam.records(RX.grantsDomain), highRiskLines(x)], [[], [], []])
-    assert.deepEqual(await answer(x, r, reject()), { ok: true })
-    assert.equal(await r.outcome, D.outcome.rejected)
-  })
-  row(sdk, 'APPR3-B1', 'DT (prompt_answer: allow, low and high sent; reject)', `allow → ${REFUSAL.argumentsIncomplete}, the prompt still shows; reject then decides`, async (t) => {
-    const x = await domainWorld(t, sdk)
-    const c = x.call(S, BLOCKED)
-    const { promptId } = await promptOf(x)
-    for (const make of [allow, high]) assert.deepEqual(await x.d.interactions.answerPrompt({ promptId, ...make(), principalKey: x.A }), { ok: false, code: REFUSAL.argumentsIncomplete })
-    assert.equal((await promptOf(x)).promptId, promptId)
-    assert.equal(c.settled(), false)
-    assert.deepEqual(highRiskLines(x), [])
-    assert.equal((await x.d.interactions.answerPrompt({ promptId, ...reject(), principalKey: x.A })).ok, true)
-    assert.equal(await c.outcome, D.outcome.rejected)
-  })
-  row(sdk, 'APPR3-B1', 'EP (a masked credential that is certainly data)', `a grant → ${REFUSAL.grantNeedsLowRisk}; an allow is accepted, recorded as high; the log never holds the secret`, async (t) => {
-    const x = await managedWorld(t, sdk)
-    const r = await asked(x, S, DATA)
-    assert.equal(r.offer.descriptor.assessment.blocked, undefined)
+    const r = await asked(x, S, command)
+    const { blocked, fields } = r.offer.descriptor.assessment
+    assert.equal(blocked, undefined)
+    assert.ok(JSON.stringify(fields).includes(SECRET))
     assert.deepEqual(await answer(x, r, exactGrant()), { ok: false, code: REFUSAL.grantNeedsLowRisk })
     assert.deepEqual(await answer(x, r, allow()), { ok: true })
     assert.equal(await r.outcome, D.outcome.allowed)
     assert.equal(highRiskLines(x).length, 1)
     assert.equal(x.w.logger.lines.some((line) => line.text.includes(SECRET)), false, 'the secret is in the log')
+    const own = await domainWorld(t, sdk)
+    const c = own.call(S, command)
+    assert.equal((await own.d.interactions.answerPrompt({ promptId: (await promptOf(own)).promptId, ...allow(), principalKey: own.A })).ok, true)
+    assert.equal(await c.outcome, D.outcome.allowed)
   })
 }
 
