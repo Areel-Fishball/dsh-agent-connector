@@ -126,7 +126,8 @@ export async function createSessionDomain(ctx, { storageDomain, readLimits, rout
       rootOf: (sessionId) => rootSessionOf(ctx, sessionId),
       storedRootOf: (sessionId) => storedRootOf(ctx, sessionId),
       describe: (sessionId) => port.describe(sessionId),
-      async start(args, { onCreated }) {
+      async start(asked, { onCreated }) {
+        const args = agents.withDefault(asked)
         const target = await placeOf(ctx, args.folder)
         return port.start({
           target, title: args.title, message: args.message, attachments: args.attachments,

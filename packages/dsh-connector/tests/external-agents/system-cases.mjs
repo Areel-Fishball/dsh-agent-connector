@@ -10,7 +10,7 @@ import { BUDGET, K1 } from 'dsh-connector-test-helpers/connector-world/constants
 import { eventually, okCall, read, refusedCall } from 'dsh-connector-test-helpers/connector-world/steps'
 import { PLUGIN } from '../../src/external-agents/constants.js'
 import { repository } from '../support/git-repository.mjs'
-import { ID, INSTALL_MS, install, installed, manager, plugin, saveAgent } from './world.mjs'
+import { ID, INSTALL_MS, defaultModel, install, installed, manager, plugin, saveAgent } from './world.mjs'
 
 const { TOOL, REFUSAL, AGENTS_STATE } = K1
 
@@ -25,6 +25,13 @@ export function registerExternalAgentCases(sdk) {
     })
     return
   }
+
+  row('DEFAULT-0 not installed (EP)', 'the default model is an agent and the plugin is not there → a start that names nothing is refused as one that names the agent is', async (t) => {
+    const w = await installed(sdk)
+    const { client } = await manager(t, w)
+    await defaultModel(t, w, { provider: 'acp', model: ID })
+    await refusedCall(client, TOOL.sessionStart, { folder: await w.call('folder', {}), title: 'x', message: 'x', attachments: [] }, REFUSAL.featureOff)
+  })
 
   row('1 install (ST)', 'not installed and offered → installed in the tested version and usable at once, with no restart; the agent the owner sets up is listed with its models and efforts', async (t) => {
     const w = await installed(sdk)
@@ -153,6 +160,54 @@ export function registerExternalAgentCases(sdk) {
     await refuse({ agent: ID, model: 'huge' }, /\bmodel: .*"small","large"/)
     await refuse({ agent: ID, reasoningEffort: 'max' }, /\breasoningEffort: .*"low","high"/)
     await refuse({ agent: ID, preset: 'acp' }, /\bpreset: /)
+    assert.deepEqual(await w.call('sessionIds'), before)
+  })
+
+  const DEFAULT = Object.freeze({ provider: 'acp', model: ID + '@large', reasoningEffort: 'high' })
+  for (const [part, selection, more, answers] of [
+    ['agent, model and effort', DEFAULT, {}, 'large|high'],
+    ['agent alone', { provider: 'acp', model: ID }, {}, 'small|low'],
+    ['the caller\'s effort', DEFAULT, { reasoningEffort: 'low' }, 'large|low'],
+    ['the caller\'s agent', DEFAULT, { agent: ID }, 'small|low'],
+  ]) {
+    row(`DEFAULT-1 ${part} (DT)`, `default ${JSON.stringify(selection)}, named ${JSON.stringify(more)} → the agent runs it on ${answers}`, async (t) => {
+      const w = await installed(sdk)
+      const m = await manager(t, w)
+      const folder = await m.folder()
+      // The plugin starts an agent on the model and effort it ran on last, unless told otherwise.
+      const last = await m.start('Hello', { folder, model: 'small', reasoningEffort: 'low' })
+      await m.event(last.sessionId, 'turn-finished')
+      await defaultModel(t, w, selection)
+      const { sessionId } = await m.start('Hello there', { folder, agent: undefined, ...more })
+      const { payload } = await m.event(sessionId, 'turn-finished')
+      assert.ok(payload.finalMessage?.text.includes(`|${folder}|${answers}] Hello there`), JSON.stringify(payload))
+    })
+  }
+  row('DEFAULT-2 another model named (DT)', 'the default is an agent and the caller names one of DSH\'s own models, or the default is such a model → DSH runs the session itself', async (t) => {
+    const w = await installed(sdk)
+    const m = await manager(t, w)
+    const folder = await m.folder()
+    const own = await w.call('defaultModel')
+    const ranByItself = async (more) => {
+      const { sessionId } = await m.start('Hello there', { folder, agent: undefined, ...more })
+      const { payload } = await m.event(sessionId, 'turn-finished')
+      assert.ok(payload.finalMessage?.text.length > 0 && !payload.finalMessage.text.includes(`|${folder}|`), JSON.stringify(payload))
+    }
+    await ranByItself({})
+    await defaultModel(t, w, DEFAULT)
+    await ranByItself({ model: own.provider + '/' + own.model })
+  })
+  row('DEFAULT-3 refused (EP)', 'a preset beside an agent as default is refused in the words of a preset beside a named agent, a default agent that is not there as a named one, and nothing is started', async (t) => {
+    const w = await installed(sdk)
+    const { client } = await manager(t, w)
+    const folder = await w.call('folder', {})
+    const before = await w.call('sessionIds')
+    const refusal = async (more) => (await refusedCall(client, TOOL.sessionStart, { folder, title: 'x', message: 'x', attachments: [], ...more }, REFUSAL.invalidArguments)).message
+    const [preset, nobody] = [await refusal({ agent: ID, preset: 'acp' }), await refusal({ agent: 'nobody' })]
+    await defaultModel(t, w, DEFAULT)
+    assert.equal(await refusal({ preset: 'acp' }), preset)
+    await defaultModel(t, w, { provider: 'acp', model: 'nobody' })
+    assert.equal(await refusal({}), nobody)
     assert.deepEqual(await w.call('sessionIds'), before)
   })
 

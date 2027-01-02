@@ -101,6 +101,14 @@ export function createPlugin(ctx, { channel, dshVersion, logger }) {
       }
       return list()
     },
+    /** The agent, its model and effort that the owner chose as this DSH's default, or undefined; an effort of the caller's goes first. */
+    defaultChoice({ reasoningEffort }) {
+      const chosen = ctx.get(HOST.defaultModel)?.currentSelection()
+      if (chosen?.provider !== PLUGIN.provider) return undefined
+      const at = chosen.model.indexOf(PLUGIN.modelSeparator)
+      const named = at < 0 ? { agent: chosen.model } : { agent: chosen.model.slice(0, at), model: chosen.model.slice(at + 1) }
+      return { ...named, reasoningEffort: reasoningEffort ?? chosen.reasoningEffort }
+    },
     /** session_start's agent, model and effort, checked before anything is created. */
     async checked({ agent, model, reasoningEffort, preset }) {
       if (preset !== undefined) refuseArgument('preset', TEXT.noPreset)

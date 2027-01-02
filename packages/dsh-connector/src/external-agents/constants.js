@@ -12,6 +12,8 @@ export const PLUGIN = Object.freeze({
   tested: Object.freeze({ '0.4.0-rc.1': '0.9.2', '0.4.0-rc.2': '0.9.2' }),
   /** Its in-process service: `listAgents()`. */
   service: 'ntrLlm',
+  /** The provider its agents have as models of DSH. */
+  provider: 'acp',
   /** The DSH preset of a session that an outside agent runs. */
   preset: 'acp',
   /** What joins an agent and its model in one id. */
@@ -32,7 +34,7 @@ export const PLUGIN = Object.freeze({
 
 /** DSH's own parts that this folder reads with ctx.get. */
 export const HOST = Object.freeze({
-  manager: 'pluginManager', presets: 'agentPresets', webServer: 'webServer', connection: 'connection', authentication: 'connection:authentication',
+  manager: 'pluginManager', defaultModel: 'agentDefaultModel', presets: 'agentPresets', webServer: 'webServer', connection: 'connection', authentication: 'connection:authentication',
   projections: 'sessionProjections', presetProjection: 'agentPreset', sandbox: 'sandboxPolicy',
   application: Object.freeze({ applied: 'applied', restart: 'restart-required' }),
   failure: Object.freeze({ noPnpm: 'pnpm-missing', network: 'network' }),

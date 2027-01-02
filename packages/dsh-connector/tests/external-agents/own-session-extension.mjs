@@ -1,6 +1,6 @@
 /**
  * Test-only worker extension for the row about Fishball's own sessions (`OWN-SESSIONS`): a request to DSH's model service that the plugin answers, as a
- * plugin beside it makes one, and the plugin's own one-shot answer. The worktree extension's op comes along, since a world takes one extension.
+ * plugin beside it makes one, and the plugin's own one-shot answer; and DSH's default model. The worktree extension's op comes along, since a world takes one extension.
  */
 import { randomUUID } from 'node:crypto'
 import { ops as worktreeOps } from '../wire/worktree-extension.mjs'
@@ -23,6 +23,12 @@ export function ops(deps) {
       return collect(ctx.get('llm').stream({ provider, model, sessionId, messages, signal: AbortSignal.timeout(30_000) }))
     },
     async ownModel({ model }) { return ctx.get('llm').resolveModelInfo(provider, model) },
+    /** Answers DSH's default model; `next` is what its service says from then on. The world's home patch holds that setting, and DSH saves none that a patch holds. */
+    async defaultModel({ next }) {
+      const service = ctx.get('agentDefaultModel')
+      if (next !== undefined) service.currentSelection = () => ({ ...next })
+      return service.currentSelection()
+    },
     async oneShot(request) { return collect(ctx.get('ntrLlm').stream(request)) },
   }
 }

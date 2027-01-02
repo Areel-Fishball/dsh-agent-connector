@@ -22,6 +22,11 @@ export async function openExternalAgents(ctx, { logger }) {
   return Object.freeze({
     list: plugin.list,
     install: plugin.install,
+    /**
+     * What session_start's arguments come to where the owner has chosen an agent as this DSH's default model (the DSH setting
+     * `agent-default-model`, with the plugin's own provider): a start that names neither an agent nor a model runs on that agent.
+     */
+    withDefault: (args) => (args.agent === undefined && args.model === undefined ? { ...args, ...plugin.defaultChoice(args) } : args),
     /** session_start with an `agent`, for session-port.js: what it checks before anything is made, and what it does to the new session. */
     forStart(choice) {
       let checked

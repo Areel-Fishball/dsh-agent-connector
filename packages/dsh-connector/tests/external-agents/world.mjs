@@ -39,6 +39,13 @@ export function installed(sdk) {
 }
 export const saveAgent = (w, more = {}) => plugin(w, 'agent/save', { id: ID, title: 'Fake', command: `${process.execPath} ${AGENT}`, ...more })
 
+/** `selection` is this DSH's default model until the case ends. */
+export async function defaultModel(t, w, selection) {
+  const before = await w.call('defaultModel')
+  t.after(() => w.call('defaultModel', { next: before }))
+  assert.deepEqual(await w.call('defaultModel', { next: selection }), selection)
+}
+
 /** Installs by the tool and waits for its end: the list then. */
 export async function install(client) {
   await okCall(client, TOOL.agentsInstall)

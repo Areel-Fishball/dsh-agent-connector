@@ -1,6 +1,6 @@
 /**
  * EXTERNAL-AGENTS without a DSH: what an agent's call is told as (call.js), its questions and the answers back (forms.js), the version table and the
- * states of the plugin (plugin.js). Requirements: mcp-schema README, EXTERNAL-AGENTS amendment. Techniques: Equivalence Partitioning, Decision Table.
+ * states of the plugin (plugin.js), and what an agent as DSH's default model makes of a start (index.js). Requirements: mcp-schema README, EXTERNAL-AGENTS amendment. Techniques: Equivalence Partitioning, Decision Table.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,7 +15,7 @@ import { PLUGIN, REQUESTS } from '../../src/external-agents/constants.js'
 const SOURCE = path.join(import.meta.dirname, '..', '..', 'src', 'external-agents')
 /** The modules load parts of DSH, none of which differs here by its version. */
 const [sdk] = versions()
-const [{ describeCall }, { declineOf, questionsOf }, { createPlugin }] = await Promise.all(['call.js', 'forms.js', 'plugin.js'].map((file) => importBound(sdk, path.join(SOURCE, file))))
+const [{ describeCall }, { declineOf, questionsOf }, { createPlugin }, { openExternalAgents }] = await Promise.all(['call.js', 'forms.js', 'plugin.js', 'index.js'].map((file) => importBound(sdk, path.join(SOURCE, file))))
 
 const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fbtest-ext-')))
 const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fbtest-ext-out-')))
@@ -178,6 +178,39 @@ for (const [outcome, problem] of [
     await plugin.install()
     await new Promise(setImmediate)
     assert.equal((await plugin.list()).problem, problem)
+  })
+}
+
+/** `services.agentDefaultModel` as DSH has it (dsh-agent-default-model): `currentSelection()`. */
+const DEFAULTS = Object.freeze({
+  none: {}, 'no selection': { agentDefaultModel: { currentSelection: () => undefined } },
+  ...Object.fromEntries(Object.entries({
+    agent: { provider: 'acp', model: 'codex' },
+    'agent@model': { provider: 'acp', model: 'codex@gpt' },
+    'agent@model with two @': { provider: 'acp', model: 'codex@gpt@high' },
+    'agent@model and effort': { provider: 'acp', model: 'codex@gpt', reasoningEffort: 'high' },
+    'another provider': { provider: 'deepseek', model: 'codex@gpt', reasoningEffort: 'high' },
+  }).map(([name, selection]) => [name, { agentDefaultModel: { currentSelection: () => ({ ...selection }) } }])),
+})
+const ASKED = Object.freeze({ folder: '/fbtest', title: 'x', message: 'x', attachments: [] })
+/** The default, what the caller adds to ASKED, and what the start then has beside ASKED. */
+const STARTS = [
+  ['agent', {}, { agent: 'codex' }],
+  ['agent@model', {}, { agent: 'codex', model: 'gpt' }],
+  ['agent@model with two @', {}, { agent: 'codex', model: 'gpt@high' }],
+  ['agent@model and effort', {}, { agent: 'codex', model: 'gpt', reasoningEffort: 'high' }],
+  ['agent@model and effort', { reasoningEffort: 'low' }, { agent: 'codex', model: 'gpt', reasoningEffort: 'low' }],
+  ['agent@model', { reasoningEffort: 'low' }, { agent: 'codex', model: 'gpt', reasoningEffort: 'low' }],
+  ['agent@model and effort', { preset: 'p' }, { agent: 'codex', model: 'gpt', reasoningEffort: 'high', preset: 'p' }],
+  ...[{ agent: 'other' }, { model: 'deepseek/chat' }, { agent: 'other', model: 'm', reasoningEffort: 'low' }].map((named) => ['agent@model and effort', named, named]),
+  ...['another provider', 'none', 'no selection'].flatMap((name) => [{}, { reasoningEffort: 'low', preset: 'p' }].map((more) => [name, more, more])),
+]
+/** As the tool's arguments go on: a field without a value is none. */
+const sent = (args) => JSON.parse(JSON.stringify(args))
+for (const [name, more, expected] of STARTS) {
+  test(`EXT-DEFAULT-DT default: ${name}; named: ${JSON.stringify(more)} → ${JSON.stringify(expected)}`, async () => {
+    const agents = await openExternalAgents({ get: (service) => DEFAULTS[name][service] }, { logger: { warn() {} } })
+    assert.deepEqual(sent(agents.withDefault({ ...ASKED, ...more })), { ...ASKED, ...expected })
   })
 }
 
