@@ -78,7 +78,7 @@ export function registerExternalAgentCases(sdk) {
     assert.match((await m.event(high.sessionId, 'turn-finished')).payload.finalMessage.text, /no-once/)
   })
 
-  row('4 other calls (EP)', 'an edit keeps its name and arguments and is high; an agent that can only be allowed for good can only be refused', async (t) => {
+  row('4 other calls (EP)', 'an edit keeps its name and arguments, is high when its file is told by half and low when it is in the folder; an agent that can only be allowed for good can only be refused', async (t) => {
     const w = await installed(sdk)
     const m = await manager(t, w)
     const folder = await m.folder()
@@ -88,6 +88,12 @@ export function registerExternalAgentCases(sdk) {
     assert.notEqual(asked.payload.assessment.risk, 'low')
     await m.answer(asked, 'allow')
     await m.event(edit.sessionId, 'turn-finished')
+    const inside = path.join(folder, 'a.txt')
+    const own = await m.start(`CALL ${JSON.stringify({ title: 'Edit a.txt', kind: 'edit', rawInput: { file_path: inside, old_string: 'a', new_string: 'b' }, locations: [{ path: inside }] })}`, { folder })
+    const told = await m.event(own.sessionId, 'permission')
+    assert.equal(told.payload.assessment.risk, 'low', JSON.stringify(told.payload.assessment))
+    await m.answer(told, 'allow', { risk: 'low' })
+    await m.event(own.sessionId, 'turn-finished')
     const always = await m.start(`ALWAYS RUN ${JSON.stringify({ command: 'npm test' })}`, { folder })
     const only = await m.event(always.sessionId, 'permission')
     assert.deepEqual(only.payload.choices, ['reject'])

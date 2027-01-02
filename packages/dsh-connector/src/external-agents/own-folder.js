@@ -1,6 +1,6 @@
 /**
  * The one rule by which an outside agent's request is low risk (the owner, 2026-12-27: the managing agent decides these, although no
- * sandbox holds an allowed call and a test may do anything): reading files of the session's folder, and the tests, builds and
+ * sandbox holds an allowed call and a test may do anything): reading and editing files of the session's folder, and the tests, builds and
  * local commits that the rules for a DSH's own request (domain/assess.js) let pass in its folder. Those rules are asked in the call's
  * true mode, so what they find besides that mode is all there is to find: anything leaves the call high. Then every path is
  * followed: a link that leads out of the folder is outside.
@@ -12,6 +12,8 @@ import { ASSESS, assessCall, splitCommand } from '../domain/assess.js'
 import { REQUESTS } from './constants.js'
 
 const NO_PATH = 'ENAMETOOLONG'
+/** Git's own files hold what git runs (its hooks, its configuration): editing them is no plain edit. */
+const GIT = '.git'
 
 /** Where `name` leads, all links followed as the system does it (realpathSync alone folds `link/..` as text); what is not there yet counts by the folder it would be in. A link that leads nowhere throws. */
 function realOf(name) {
@@ -21,11 +23,12 @@ function realOf(name) {
   }
 }
 
-/** Whether `name` leads into the folder `root` (itself followed already), and not to a credential there. */
-function leadsInto(root, name) {
+/** Whether `name` leads into the folder `root` (itself followed already), and not to a credential there; `edits`: nor to a file of git's. */
+function leadsInto(root, name, edits = false) {
   try {
     const relative = path.relative(root, realOf(name))
-    return !path.isAbsolute(relative) && relative.split(path.sep)[0] !== '..' && !ASSESS.sensitivePath.test(relative)
+    const steps = relative.split(path.sep)
+    return !path.isAbsolute(relative) && steps[0] !== '..' && !ASSESS.sensitivePath.test(relative) && !(edits && steps.includes(GIT))
   } catch (error) { return error.code === NO_PATH }
 }
 
@@ -43,5 +46,13 @@ export function staysInFolder({ toolName, args, folder, workdir = folder, mode }
   try {
     const root = realOf(folder)
     return [workdir, ...named.map((name) => path.resolve(workdir, name))].every((name) => leadsInto(root, name))
+  } catch { return false }
+}
+
+/** Whether an edit stays in the session's `folder`: `files`, the ones it names, each as a whole path; `words`, its other arguments, followed like a shell's. */
+export function editsInFolder({ files, words, folder }) {
+  try {
+    const root = realOf(folder)
+    return files.length > 0 && files.every(path.isAbsolute) && [...files, ...words.map((word) => path.resolve(folder, word))].every((name) => leadsInto(root, name, true))
   } catch { return false }
 }

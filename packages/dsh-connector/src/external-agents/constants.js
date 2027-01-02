@@ -52,10 +52,12 @@ export const CHANNEL = Object.freeze({
 /** The plugin's requests (requests.js). */
 export const REQUESTS = Object.freeze({
   pollMs: 1000,
-  tool: Object.freeze({ shell: 'bash', read: 'read' }), kind: Object.freeze({ execute: 'execute', read: 'read' }),
+  tool: Object.freeze({ shell: 'bash', read: 'read' }), kind: Object.freeze({ execute: 'execute', read: 'read', edit: 'edit' }),
   /** What a command or a read may hold beside itself and still be the plain command or read. */
   commandKey: 'command', shellCall: /^(?:[\w/]*\/)?(?:ba|z)?sh -l?c$/, notes: Object.freeze(['description', 'timeout', 'parsed_cmd', 'call_id', 'turn_id', 'reason']), directory: Object.freeze(['cwd', 'workdir']),
   fileKeys: Object.freeze(['file_path', 'path', 'abs_path']), readNotes: Object.freeze(['offset', 'limit', 'line']),
+  /** Arguments of an edit that are text for the file, and the kind of content that is a change to one. */
+  editTexts: Object.freeze(['old_string', 'new_string', 'content']), change: 'diff',
   fallbackTool: 'tool',
   /** How much of a call its manager is shown: more than of a DSH's own, since here the writing of a whole file is asked for too. */
   argumentsBytes: 65_536,

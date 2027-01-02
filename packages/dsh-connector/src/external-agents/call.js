@@ -1,7 +1,8 @@
 /**
  * What an outside agent asks to do, in the words the connector judges and shows a call in (domain/assess.js). An agent tells its call as
  * ACP does: a kind, and the arguments as its own tool takes them, which differ by agent. A shell command and the reading of a file are
- * told as DSH's own `bash` and `read` would take them; every other call keeps its own name and arguments.
+ * told as DSH's own `bash` and `read` would take them; every other call keeps its own name and arguments. An edit says which files it
+ * touches where ACP has it: in its arguments, its locations and its changes.
  *
  * No sandbox of DSH's holds such a call, so each is high risk, but for the plain work in the session's own folder (own-folder.js).
  */
@@ -11,7 +12,7 @@ import { argumentsText } from '../domain/call-log.js'
 import { GRANT } from '../domain/constants.js'
 import { defined } from '../domain/support.js'
 import { REQUESTS } from './constants.js'
-import { staysInFolder } from './own-folder.js'
+import { editsInFolder, staysInFolder } from './own-folder.js'
 
 const { tool: TOOL, kind: KIND } = REQUESTS
 const mode = GRANT.fullAccess.mode
@@ -26,7 +27,13 @@ function commandOf(command) {
 }
 const firstText = (input, names) => names.map((name) => input[name]).find((value) => typeof value === 'string')
 
-/** `{toolName, value, workdir?, plain}`; `plain`: the call holds nothing that is not told here. */
+/** What an edit names: its files, and its other one-line arguments, each of which may be one more. */
+const editOf = ({ locations, content }, input) => ({
+  files: [...REQUESTS.fileKeys.map((name) => input[name]), ...(locations ?? []).map(({ path }) => path), ...(content ?? []).filter(({ type }) => type === REQUESTS.change).map(({ path }) => path)].filter((file) => file !== undefined),
+  words: Object.entries(input).filter(([name, value]) => !REQUESTS.editTexts.includes(name) && typeof value === 'string' && !value.includes('\n')).map(([, value]) => value),
+})
+
+/** `{toolName, value, workdir?, plain, edit?}`; `plain`: the call holds nothing that is not told here. */
 function readCall({ toolName, toolCall = {} }) {
   const input = isObject(toolCall.rawInput) ? toolCall.rawInput : {}
   const only = (...known) => Object.keys(input).every((key) => known.flat().includes(key))
@@ -43,7 +50,8 @@ function readCall({ toolName, toolCall = {} }) {
   if (file !== undefined) return { toolName: TOOL.read, plain: only(REQUESTS.fileKeys, REQUESTS.readNotes), value: { file_path: file } }
   // An agent that gives no arguments still says what it touches: its files and the change itself.
   const value = Object.keys(input).length > 0 ? input : defined({ title: toolCall.title, files: toolCall.locations?.map(({ path }) => path), change: toolCall.content })
-  return { toolName: typeof toolName === 'string' && toolName !== '' ? toolName : REQUESTS.fallbackTool, plain: false, value }
+  const edit = toolCall.kind === KIND.edit ? editOf(toolCall, input) : undefined
+  return { toolName: typeof toolName === 'string' && toolName !== '' ? toolName : REQUESTS.fallbackTool, plain: edit !== undefined, value, edit }
 }
 
 /**
@@ -52,11 +60,11 @@ function readCall({ toolName, toolCall = {} }) {
  * @returns `{toolName, args: {text, status, value}, assessment}`
  */
 export function describeCall(view, folder) {
-  const { toolName, value, workdir, plain } = readCall(view)
+  const { toolName, value, workdir, plain, edit } = readCall(view)
   const args = { ...argumentsText(JSON.stringify(value), REQUESTS.argumentsBytes), value }
   const judged = assessCall({ toolName, args, mode, root: workdir ?? folder })
   const isLow = plain && folder !== undefined && judged.blocked === undefined && judged.labels.every((label) => NO_DANGER.includes(label))
-    && staysInFolder({ toolName, args: value, folder, workdir, mode })
+    && (edit === undefined ? staysInFolder({ toolName, args: value, folder, workdir, mode }) : editsInFolder({ ...edit, folder }))
   const assessment = isLow ? Object.freeze({ ...judged, risk: ASSESSMENT.risk.low, labels: judged.labels.filter((label) => label !== ASSESSMENT.label.unknown) }) : judged
   return { toolName, args, assessment }
 }

@@ -20,10 +20,20 @@ const [{ describeCall }, { declineOf, questionsOf }, { createPlugin }] = await P
 const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fbtest-ext-')))
 const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'fbtest-ext-out-')))
 fs.symlinkSync(outside, path.join(folder, 'link'))
+fs.symlinkSync(path.join(folder, '.git', 'hooks'), path.join(folder, 'hooks'))
+fs.mkdirSync(path.join(folder, '.git', 'hooks'), { recursive: true })
 test.after(() => { for (const dir of [folder, outside]) fs.rmSync(dir, { recursive: true, force: true }) })
 
 const run = (rawInput) => ({ toolName: 'Bash', toolCall: { kind: 'execute', rawInput } })
 const readOf = (rawInput) => ({ toolName: 'Read', toolCall: { kind: 'read', rawInput } })
+const within = (name) => path.join(folder, name)
+/** An edit as Claude Code's adapter asks for it: the arguments, the file as a location, the change. */
+const editOf = (file, more = {}) => ({ toolName: 'Edit', toolCall: {
+  kind: 'edit', status: 'pending', title: 'Edit', rawInput: { file_path: file, old_string: '/etc/a', new_string: '../b', replace_all: false, ...more },
+  locations: [{ path: file }], content: [{ type: 'diff', path: file, oldText: '/etc/a', newText: '../b' }],
+} })
+/** As Codex's adapter does: a title and the files, no arguments. */
+const filesOf = (...files) => ({ toolName: 'tool', toolCall: { kind: 'edit', status: 'pending', title: 'Edit files', ...(files.length === 0 ? {} : { locations: files.map((file) => ({ path: file })) }) } })
 const CALLS = [
   ['tests, told as Claude Code does', run({ command: 'npm test', description: 'Runs the tests' }), 'bash', true],
   ['tests, told as Codex does', run({ command: ['bash', '-lc', 'npm test'], cwd: folder, call_id: 'c', parsed_cmd: [] }), 'bash', true],
@@ -36,7 +46,22 @@ const CALLS = [
   ['reading a file of the folder', readOf({ file_path: path.join(folder, 'a.txt') }), 'read', true],
   ['reading a file outside', readOf({ file_path: '/etc/passwd' }), 'read', false],
   ['reading a credential of the folder', readOf({ file_path: path.join(folder, '.env') }), 'read', false],
-  ['another tool', { toolName: 'Edit', toolCall: { kind: 'edit', rawInput: { file_path: 'a.txt' } } }, 'Edit', false],
+  ['an edit, told as Claude Code does', editOf(within('a.txt')), 'Edit', true],
+  ['a new file, told as Claude Code does', { toolName: 'Write', toolCall: { kind: 'edit', rawInput: { file_path: within('new/b.txt'), content: '/etc/x' }, locations: [{ path: within('new/b.txt') }], content: [] } }, 'Write', true],
+  ['edits, told as Codex does', filesOf(within('a.txt'), within('src/b.txt')), 'tool', true],
+  ['an edit told by its change alone', { toolName: 'tool', toolCall: { kind: 'edit', content: [{ type: 'diff', path: within('a.txt'), newText: 'x' }] } }, 'tool', true],
+  ['an edit outside', editOf(path.join(outside, 'a.txt')), 'Edit', false],
+  ['an edit through a link out of the folder', editOf(within('link/a.txt')), 'Edit', false],
+  ['one file of several outside', filesOf(within('a.txt'), path.join(outside, 'b.txt')), 'tool', false],
+  ['a location outside beside a file of the folder', { ...editOf(within('a.txt')), toolCall: { ...editOf(within('a.txt')).toolCall, locations: [{ path: '/etc/hosts' }] } }, 'Edit', false],
+  ['a path under a name nobody knows', editOf(within('a.txt'), { destination: '/etc/hosts' }), 'Edit', false],
+  ['an edit of a credential of the folder', editOf(within('.env')), 'Edit', false],
+  ['an edit of git\'s configuration', editOf(within('.git/config')), 'Edit', false],
+  ['an edit of a git hook through a link', editOf(within('hooks/pre-commit')), 'Edit', false],
+  ['an edit of .gitignore', editOf(within('.gitignore')), 'Edit', true],
+  ['an edit that names no file', filesOf(), 'tool', false],
+  ['an edit that names its file by half', filesOf('a.txt'), 'tool', false],
+  ['another tool', { toolName: 'Delete', toolCall: { kind: 'delete', rawInput: { file_path: within('a.txt') } } }, 'Delete', false],
 ]
 for (const [name, view, toolName, isLow] of CALLS) {
   test(`EXT-CALL-DT ${name}: ${toolName}, ${isLow ? 'low' : 'not low'}`, () => {
@@ -53,6 +78,7 @@ test('EXT-CALL-EP no arguments at all: what it touches and the change are told',
   assert.equal(toolName, REQUESTS.fallbackTool)
   assert.deepEqual(args.value, { title: 'Edit a.txt', files: ['a.txt'], change })
   assert.notEqual(assessment.risk, 'low')
+  assert.notEqual(describeCall({ toolName: 'Edit', toolCall: { kind: 'edit', rawInput: { file_path: within('a.txt') } } }, undefined).assessment.risk, 'low', 'no folder known')
 })
 test('EXT-CALL-BVA a call one byte too long is told as cut', () => {
   const long = (size) => describeCall({ toolName: 'Write', toolCall: { rawInput: { content: 'x'.repeat(size) } } }, folder).args
